@@ -42,16 +42,16 @@ export default function Home() {
   const [scene, setScene] = useState("Editorial elegante");
   const [pose, setPose] = useState("De pie, desenfadada");
   const [references, setReferences] = useState<ReferenceImage[]>([]);
-  const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editScene, setEditScene] = useState("Editorial elegante");
   const [editPose, setEditPose] = useState("De pie, desenfadada");
   const [extraReferences, setExtraReferences] = useState<File[]>([]);
   const [savingEdits, setSavingEdits] = useState(false);
-  
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+    
   useEffect(() => {
     let active = true;
 
