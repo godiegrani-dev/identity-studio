@@ -489,24 +489,36 @@ async function saveIdentityEdits() {
       <option>Pose editorial dinámica</option>
     </select>
 
-    <label htmlFor="extra-images">Añadir fotografías nuevas</label>
-    <input
-      id="extra-images"
-      type="file"
-      accept="image/*"
-      multiple
-      onChange={(event) => {
-        setExtraReferences((previous) => [
-          ...previous,
-          ...Array.from(event.target.files ?? []),
-        ].slice(0, 12 - (selectedIdentity?.profile_json?.images?.length ?? 0)));
-        event.target.value = "";
-      }}
-    />
 
-    <p className="description">
-      Las fotografías actuales se conservarán. El límite total es de 12.
-    </p>
+<label htmlFor="extra-images">Añadir fotografías nuevas</label>
+<input
+  id="extra-images"
+  type="file"
+  accept="image/*"
+  multiple
+  onChange={(event) => {
+    const files = Array.from(event.currentTarget.files ?? []);
+    const currentCount =
+      selectedIdentity?.profile_json?.images?.length ?? 0;
+    const remaining = Math.max(0, 12 - currentCount);
+
+    setExtraReferences(files.slice(0, remaining));
+
+    if (files.length > remaining) {
+      setMessage("Puedes añadir hasta 12 fotografías en total.");
+    } else if (files.length > 0) {
+      setMessage(`${files.length} fotografía(s) seleccionada(s).`);
+    } else {
+      setMessage("");
+    }
+  }}
+/>
+<p className="description">
+  {extraReferences.length > 0
+    ? `${extraReferences.length} fotografía(s) seleccionada(s)`
+    : "Ningún archivo seleccionado"}
+</p>
+
 
 <button
   type="button"
