@@ -364,6 +364,78 @@ export default function Home() {
     Editar identidad
   </button>
 </div>
+
+{editing && (
+  <div className="edit-form">
+    <h3>Editar identidad</h3>
+
+    <label htmlFor="edit-name">Nombre</label>
+    <input
+      id="edit-name"
+      value={editName}
+      onChange={(event) => setEditName(event.target.value)}
+      placeholder="Nombre de la identidad"
+    />
+
+    <label htmlFor="edit-scene">Estilo de escena</label>
+    <select
+      id="edit-scene"
+      value={editScene}
+      onChange={(event) => setEditScene(event.target.value)}
+    >
+      <option>Editorial elegante</option>
+      <option>Moda urbana</option>
+      <option>Retrato cinematográfico</option>
+      <option>Estilo de vida mediterráneo</option>
+      <option>Fantasía realista</option>
+    </select>
+
+    <label htmlFor="edit-pose">Pose o acción</label>
+    <select
+      id="edit-pose"
+      value={editPose}
+      onChange={(event) => setEditPose(event.target.value)}
+    >
+      <option>De pie, desenfadada</option>
+      <option>Sentada con elegancia</option>
+      <option>Caminando</option>
+      <option>Sonriendo a la cámara</option>
+      <option>Actitud rockera</option>
+      <option>Pose editorial dinámica</option>
+    </select>
+
+    <label htmlFor="extra-images">Añadir fotografías nuevas</label>
+    <input
+      id="extra-images"
+      type="file"
+      accept="image/*"
+      multiple
+      onChange={(event) => {
+        setExtraReferences((previous) => [
+          ...previous,
+          ...Array.from(event.target.files ?? []),
+        ].slice(0, 12 - (selectedIdentity?.profile_json?.images?.length ?? 0)));
+        event.target.value = "";
+      }}
+    />
+
+    <p className="description">
+      Las fotografías actuales se conservarán. El límite total es de 12.
+    </p>
+
+    <button
+      type="button"
+      onClick={() => {
+        setEditing(false);
+        setExtraReferences([]);
+        setMessage("");
+      }}
+    >
+      Cancelar edición
+    </button>
+  </div>
+)}
+
           <h3>Fotografías de referencia</h3>
 
           {loadingImages ? (
