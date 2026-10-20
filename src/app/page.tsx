@@ -508,6 +508,14 @@ async function saveIdentityEdits() {
       Las fotografías actuales se conservarán. El límite total es de 12.
     </p>
 
+<button
+  type="button"
+  onClick={saveIdentityEdits}
+  disabled={savingEdits}
+>
+  {savingEdits ? "Guardando cambios..." : "Guardar cambios"}
+</button>
+
     <button
       type="button"
       onClick={() => {
