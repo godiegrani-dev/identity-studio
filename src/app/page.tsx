@@ -45,7 +45,13 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editScene, setEditScene] = useState("Editorial elegante");
+  const [editPose, setEditPose] = useState("De pie, desenfadada");
+  const [extraReferences, setExtraReferences] = useState<File[]>([]);
+  const [savingEdits, setSavingEdits] = useState(false);
+  
   useEffect(() => {
     let active = true;
 
