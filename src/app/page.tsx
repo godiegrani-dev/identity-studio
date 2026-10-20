@@ -9,6 +9,13 @@ type Profile = {
   scene?: string;
   pose?: string;
   images?: string[];
+  visualDna?: {
+    face?: string;
+    hairEyes?: string;
+    physique?: string;
+    distinctiveFeatures?: string;
+    identityLock?: string;
+  };
 };
 
 type Identity = {
@@ -48,6 +55,11 @@ export default function Home() {
   const [editPose, setEditPose] = useState("De pie, desenfadada");
   const [extraReferences, setExtraReferences] = useState<File[]>([]);
   const [savingEdits, setSavingEdits] = useState(false);
+  const [editFace, setEditFace] = useState("");
+  const [editHairEyes, setEditHairEyes] = useState("");
+  const [editPhysique, setEditPhysique] = useState("");
+  const [editDistinctiveFeatures, setEditDistinctiveFeatures] = useState("");
+  const [editIdentityLock, setEditIdentityLock] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -216,12 +228,21 @@ async function saveIdentityEdits() {
       uploadedPaths.push(path);
     }
 
+
     const updatedProfile = {
-      ...selectedIdentity.profile_json,
-      scene: editScene,
-      pose: editPose,
-      images: [...currentPaths, ...uploadedPaths],
-    };
+    ...selectedIdentity.profile_json,
+    scene: editScene,
+    pose: editPose,
+    images: [...currentPaths, ...uploadedPaths],
+    visualDna: {
+    ...selectedIdentity.profile_json?.visualDna,
+    face: editFace,
+    hairEyes: editHairEyes,
+    physique: editPhysique,
+    distinctiveFeatures: editDistinctiveFeatures,
+    identityLock: editIdentityLock,
+    },
+   };
 
     const { data, error } = await supabase
       .from("identities")
@@ -558,6 +579,15 @@ async function deleteIdentity() {
       setEditPose(
         selectedIdentity.profile_json?.pose ?? "De pie, desenfadada"
       );
+    setEditFace(selectedIdentity.profile_json?.visualDna?.face ?? "");
+    setEditHairEyes(selectedIdentity.profile_json?.visualDna?.hairEyes ?? "");
+    setEditPhysique(selectedIdentity.profile_json?.visualDna?.physique ?? "");
+    setEditDistinctiveFeatures(
+    selectedIdentity.profile_json?.visualDna?.distinctiveFeatures ?? ""
+    );
+    setEditIdentityLock(
+    selectedIdentity.profile_json?.visualDna?.identityLock ?? ""
+    );
       setExtraReferences([]);
       setEditing(true);
       setMessage("");
@@ -606,6 +636,56 @@ async function deleteIdentity() {
       <option>Pose editorial dinámica</option>
     </select>
 
+
+<h3>ADN visual</h3>
+<p className="description">
+  Describe los rasgos que deben mantenerse estables al cambiar de escena.
+</p>
+
+<label htmlFor="dna-face">Rostro e identidad</label>
+<textarea
+  id="dna-face"
+  rows={3}
+  value={editFace}
+  onChange={(event) => setEditFace(event.target.value)}
+  placeholder="Forma facial, ojos, cejas, nariz, labios..."
+/>
+
+<label htmlFor="dna-hair">Cabello y ojos</label>
+<textarea
+  id="dna-hair"
+  rows={2}
+  value={editHairEyes}
+  onChange={(event) => setEditHairEyes(event.target.value)}
+  placeholder="Color, textura, longitud del cabello y color de ojos..."
+/>
+
+<label htmlFor="dna-physique">Complexión y proporciones</label>
+<textarea
+  id="dna-physique"
+  rows={2}
+  value={editPhysique}
+  onChange={(event) => setEditPhysique(event.target.value)}
+  placeholder="Descripción general de la silueta y proporciones..."
+/>
+
+<label htmlFor="dna-distinctive">Rasgos distintivos</label>
+<textarea
+  id="dna-distinctive"
+  rows={2}
+  value={editDistinctiveFeatures}
+  onChange={(event) => setEditDistinctiveFeatures(event.target.value)}
+  placeholder="Pecas, lunares, accesorios habituales y otros detalles..."
+/>
+
+<label htmlFor="dna-lock">Bloqueo de identidad</label>
+<textarea
+  id="dna-lock"
+  rows={4}
+  value={editIdentityLock}
+  onChange={(event) => setEditIdentityLock(event.target.value)}
+  placeholder="Conservar los rasgos faciales, el cabello y las características distintivas en todas las escenas..."
+/>
 
 <label htmlFor="extra-images">Añadir fotografías nuevas</label>
 <input
