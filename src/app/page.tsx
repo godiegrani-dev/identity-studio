@@ -177,6 +177,91 @@ export default function Home() {
     );
   }
 
+async function saveIdentityEdits() {
+  if (!supabase || !selectedIdentity) return;
+
+  const name = editName.trim();
+
+  if (!name) {
+    setMessage("Escribe un nombre para la identidad.");
+    return;
+  }
+
+  const currentPaths = selectedIdentity.profile_json?.images ?? [];
+
+  if (currentPaths.length + extraReferences.length > 12) {
+    setMessage("El máximo permitido es de 12 fotografías.");
+    return;
+  }
+
+  setSavingEdits(true);
+  setMessage("");
+
+  const uploadedPaths: string[] = [];
+
+  try {
+    for (const file of extraReferences) {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const path = `${userId}/${selectedIdentity.id}/${crypto.randomUUID()}-${safeName}`;
+
+      const { error } = await supabase.storage
+        .from("identity-references")
+        .upload(path, file, {
+          upsert: false,
+          contentType: file.type || "application/octet-stream",
+        });
+
+      if (error) throw error;
+
+      uploadedPaths.push(path);
+    }
+
+    const updatedProfile = {
+      ...selectedIdentity.profile_json,
+      scene: editScene,
+      pose: editPose,
+      images: [...currentPaths, ...uploadedPaths],
+    };
+
+    const { data, error } = await supabase
+      .from("identities")
+      .update({
+        name,
+        profile_json: updatedProfile,
+      })
+      .eq("id", selectedIdentity.id)
+      .select("id, name, profile_json, created_at")
+      .single();
+
+    if (error) throw error;
+
+    setIdentities((previous) =>
+      previous.map((identity) =>
+        identity.id === data.id ? (data as Identity) : identity
+      )
+    );
+
+    setSelectedIdentity(data as Identity);
+    setExtraReferences([]);
+    setEditing(false);
+    setMessage("Identidad actualizada correctamente.");
+  } catch (error) {
+    if (uploadedPaths.length > 0) {
+      await supabase.storage
+        .from("identity-references")
+        .remove(uploadedPaths);
+    }
+
+    setMessage(
+      error instanceof Error
+        ? "No se pudieron guardar los cambios: " + error.message
+        : "Ocurrió un error al actualizar la identidad."
+    );
+  } finally {
+    setSavingEdits(false);
+  }
+}
+
   async function createIdentity() {
     if (!supabase || !userId) {
       setMessage("No hay una sesión activa. Inicia sesión de nuevo.");
