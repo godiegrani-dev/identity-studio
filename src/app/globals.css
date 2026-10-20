@@ -346,3 +346,24 @@ footer {
   }
 }
 
+.panel form {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel form button {
+  margin-top: 22px;
+}
+
+.text-button {
+  display: inline !important;
+  width: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  color: var(--accent) !important;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
