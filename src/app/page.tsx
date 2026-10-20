@@ -56,6 +56,10 @@ export default function Home() {
   const [extraReferences, setExtraReferences] = useState<File[]>([]);
   const [savingEdits, setSavingEdits] = useState(false);
   const [masterPrompt, setMasterPrompt] = useState("");
+  const [sceneWardrobe, setSceneWardrobe] = useState("");
+  const [scenePose, setScenePose] = useState("");
+  const [sceneEnvironment, setSceneEnvironment] = useState("");
+  const [sceneLighting, setSceneLighting] = useState("");
   const [editFace, setEditFace] = useState("");
   const [editHairEyes, setEditHairEyes] = useState("");
   const [editPhysique, setEditPhysique] = useState("");
@@ -217,12 +221,20 @@ function generateMasterPrompt(identity: Identity) {
     dna?.identityLock?.trim() || "Preserve the described identity consistently. Do not invent unsupported facial or physical traits.",
     "Wardrobe, pose, expression, lighting and environment must not redefine the underlying identity.",
     "",
-    "SCENE",
-    profile?.scene || "Editorial elegante",
+    "SCENE CONFIGURATION",
     "",
-    "POSE OR ACTION",
-    profile?.pose || "De pie, desenfadada",
+    "WARDRОBE AND FOOTWEAR",
+    sceneWardrobe.trim() || "Choose wardrobe and footwear appropriate to the scene.",
     "",
+    "POSE, EXPRESSION AND ACTION",
+    scenePose.trim() || profile?.pose || "De pie, desenfadada",
+    "",
+    "ENVIRONMENT",
+    sceneEnvironment.trim() || profile?.scene || "Editorial elegante",
+    "",
+    "LIGHTING AND FRAMING",
+    sceneLighting.trim() || "Professional editorial lighting and a well-composed full scene.",
+
     "REFERENCE GUIDANCE",
     `${profile?.images?.length ?? 0} reference image(s) are associated with this identity in the private library. Attach or select those images in the image-generation tool when needed; this text alone does not transmit them.`,
     "",
@@ -798,6 +810,49 @@ async function deleteIdentity() {
     Construye un prompt reutilizable con el ADN visual, la escena y la pose
     de esta identidad.
   </p>
+  
+<div className="scene-builder">
+  <h3>Constructor de escenas</h3>
+  <p className="description">
+    Cambia los elementos de la escena sin modificar el ADN visual guardado.
+  </p>
+
+  <label htmlFor="scene-wardrobe">Vestuario y calzado</label>
+  <textarea
+    id="scene-wardrobe"
+    rows={3}
+    value={sceneWardrobe}
+    onChange={(event) => setSceneWardrobe(event.target.value)}
+    placeholder="Ej. Vestido negro de satén y tacones elegantes..."
+  />
+
+  <label htmlFor="scene-pose">Pose, expresión y acción</label>
+  <textarea
+    id="scene-pose"
+    rows={3}
+    value={scenePose}
+    onChange={(event) => setScenePose(event.target.value)}
+    placeholder="Ej. De pie, sonriendo a la cámara, con una mano en la cintura..."
+  />
+
+  <label htmlFor="scene-environment">Escenario y entorno</label>
+  <textarea
+    id="scene-environment"
+    rows={3}
+    value={sceneEnvironment}
+    onChange={(event) => setSceneEnvironment(event.target.value)}
+    placeholder="Ej. Suite de hotel de lujo con ventanales y vistas a la ciudad..."
+  />
+
+  <label htmlFor="scene-lighting">Iluminación y encuadre</label>
+  <textarea
+    id="scene-lighting"
+    rows={3}
+    value={sceneLighting}
+    onChange={(event) => setSceneLighting(event.target.value)}
+    placeholder="Ej. Luz natural suave, encuadre vertical de cuerpo completo..."
+  />
+</div>
 
   <button
     type="button"
