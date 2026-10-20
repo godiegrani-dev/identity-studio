@@ -345,7 +345,25 @@ export default function Home() {
               {selectedIdentity.profile_json?.pose ?? "No especificada"}
             </p>
           </div>
-
+          <div className="identity-actions">
+  <button
+    type="button"
+    onClick={() => {
+      setEditName(selectedIdentity.name);
+      setEditScene(
+        selectedIdentity.profile_json?.scene ?? "Editorial elegante"
+      );
+      setEditPose(
+        selectedIdentity.profile_json?.pose ?? "De pie, desenfadada"
+      );
+      setExtraReferences([]);
+      setEditing(true);
+      setMessage("");
+    }}
+  >
+    Editar identidad
+  </button>
+</div>
           <h3>Fotografías de referencia</h3>
 
           {loadingImages ? (
