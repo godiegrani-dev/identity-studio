@@ -262,6 +262,70 @@ async function saveIdentityEdits() {
   }
 }
 
+async function deleteReference(path: string) {
+  if (!supabase || !selectedIdentity) return;
+
+  const confirmed = window.confirm(
+    "¿Quieres eliminar esta fotografía de forma permanente? Esta acción no se puede deshacer."
+  );
+
+  if (!confirmed) return;
+
+  setMessage("");
+
+  try {
+    const currentPaths = selectedIdentity.profile_json?.images ?? [];
+
+    if (!currentPaths.includes(path)) {
+      setMessage("La fotografía ya no figura en esta identidad.");
+      return;
+    }
+
+    const { error: deleteError } = await supabase.storage
+      .from("identity-references")
+      .remove([path]);
+
+    if (deleteError) throw deleteError;
+
+    const updatedProfile = {
+      ...selectedIdentity.profile_json,
+      images: currentPaths.filter((item) => item !== path),
+    };
+
+    const { data, error: updateError } = await supabase
+      .from("identities")
+      .update({ profile_json: updatedProfile })
+      .eq("id", selectedIdentity.id)
+      .select("id, name, profile_json, created_at")
+      .single();
+
+    if (updateError) {
+      setMessage(
+        "El archivo se eliminó, pero no se pudo actualizar la ficha. " +
+        "Recarga la página antes de continuar."
+      );
+      return;
+    }
+
+    const updatedIdentity = data as Identity;
+
+    setSelectedIdentity(updatedIdentity);
+    setIdentities((previous) =>
+      previous.map((identity) =>
+        identity.id === updatedIdentity.id ? updatedIdentity : identity
+      )
+    );
+
+    setMessage("Fotografía eliminada correctamente.");
+  } catch (error) {
+    setMessage(
+      error instanceof Error
+        ? "No se pudo eliminar la fotografía: " + error.message
+        : "Ocurrió un error al eliminar la fotografía."
+    );
+  }
+}
+  
   async function createIdentity() {
     if (!supabase || !userId) {
       setMessage("No hay una sesión activa. Inicia sesión de nuevo.");
@@ -561,6 +625,14 @@ async function saveIdentityEdits() {
                     />
                   </a>
                   <span>Referencia {index + 1}</span>
+                  
+                  <button
+                  type="button"
+                  className="remove-reference"
+                  onClick={() => deleteReference(image.path)}
+                  >
+                  Eliminar
+                  </button>
                 </div>
               ))}
             </div>
