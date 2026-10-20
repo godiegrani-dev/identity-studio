@@ -325,7 +325,60 @@ async function deleteReference(path: string) {
     );
   }
 }
-  
+
+async function deleteIdentity() {
+  if (!supabase || !selectedIdentity) return;
+
+  const confirmed = window.confirm(
+    `¿Eliminar "${selectedIdentity.name}" y todas sus fotografías? Esta acción no se puede deshacer.`
+  );
+
+  if (!confirmed) return;
+
+  setMessage("Eliminando identidad y fotografías...");
+
+  try {
+    const paths = selectedIdentity.profile_json?.images ?? [];
+
+    for (let i = 0; i < paths.length; i += 100) {
+      const batch = paths.slice(i, i + 100);
+
+      const { error: storageError } = await supabase.storage
+        .from("identity-references")
+        .remove(batch);
+
+      if (storageError) throw storageError;
+    }
+
+    const { error: databaseError } = await supabase
+      .from("identities")
+      .delete()
+      .eq("id", selectedIdentity.id);
+
+    if (databaseError) {
+      setMessage(
+        "Las fotografías se eliminaron, pero no se pudo borrar el registro. Recarga la página antes de continuar."
+      );
+      return;
+    }
+
+    setIdentities((previous) =>
+      previous.filter((identity) => identity.id !== selectedIdentity.id)
+    );
+
+    setSelectedIdentity(null);
+    setSavedImages([]);
+    setEditing(false);
+    setMessage("Identidad eliminada correctamente.");
+  } catch (error) {
+    setMessage(
+      error instanceof Error
+        ? "No se pudo completar la eliminación: " + error.message
+        : "Ocurrió un error al eliminar la identidad."
+    );
+  }
+}
+
   async function createIdentity() {
     if (!supabase || !userId) {
       setMessage("No hay una sesión activa. Inicia sesión de nuevo.");
@@ -604,6 +657,14 @@ async function deleteReference(path: string) {
     </button>
   </div>
 )}
+
+<button
+  type="button"
+  className="delete-identity-button"
+  onClick={deleteIdentity}
+>
+  Eliminar identidad
+</button>
 
           <h3>Fotografías de referencia</h3>
 
