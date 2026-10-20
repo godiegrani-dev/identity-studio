@@ -624,14 +624,15 @@ async function deleteReference(path: string) {
                       alt={`Referencia ${index + 1} de ${selectedIdentity.name}`}
                     />
                   </a>
-                  <span>Referencia {index + 1}</span>
-                  
+                  <span>Referencia {index + 1}</span>              
                   <button
                   type="button"
                   className="remove-reference"
+                  aria-label="Eliminar fotografía"
+                  title="Eliminar fotografía"
                   onClick={() => deleteReference(image.path)}
                   >
-                  Eliminar
+                  ×
                   </button>
                 </div>
               ))}
