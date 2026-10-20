@@ -1,13 +1,20 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
+type Profile = {
+  scene?: string;
+  pose?: string;
+  images?: string[];
+};
+
 type Identity = {
   id: string;
   name: string;
-  profile_json: { images?: string[] };
+  profile_json: Profile;
   created_at: string;
 };
 
@@ -18,10 +25,19 @@ type ReferenceImage = {
   preview: string;
 };
 
+type SavedImage = {
+  path: string;
+  url: string;
+};
+
 export default function Home() {
   const router = useRouter();
   const [userId, setUserId] = useState("");
   const [identities, setIdentities] = useState<Identity[]>([]);
+  const [selectedIdentity, setSelectedIdentity] =
+    useState<Identity | null>(null);
+  const [savedImages, setSavedImages] = useState<SavedImage[]>([]);
+  const [loadingImages, setLoadingImages] = useState(false);
   const [identityName, setIdentityName] = useState("");
   const [scene, setScene] = useState("Editorial elegante");
   const [pose, setPose] = useState("De pie, desenfadada");
@@ -75,6 +91,54 @@ export default function Home() {
       active = false;
     };
   }, [router]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadPrivateImages() {
+      setSavedImages([]);
+
+      if (!supabase || !selectedIdentity) return;
+
+      setLoadingImages(true);
+
+      try {
+        const paths = selectedIdentity.profile_json?.images ?? [];
+
+        const results = await Promise.all(
+          paths.map(async (path) => {
+            const { data, error } = await supabase!
+              .storage
+              .from("identity-references")
+              .createSignedUrl(path, 60 * 60);
+
+            if (error || !data?.signedUrl) {
+              return null;
+            }
+
+            return {
+              path,
+              url: data.signedUrl,
+            };
+          })
+        );
+
+        if (active) {
+          setSavedImages(
+            results.filter((item): item is SavedImage => item !== null)
+          );
+        }
+      } finally {
+        if (active) setLoadingImages(false);
+      }
+    }
+
+    loadPrivateImages();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedIdentity]);
 
   function addReferences(files: FileList | null) {
     if (!files) return;
@@ -179,18 +243,16 @@ export default function Home() {
 
       if (updateError) throw updateError;
 
-      setIdentities((previous) => [
-        {
-          ...created,
-          profile_json: {
-            scene,
-            pose,
-            images: uploadedPaths,
-          },
-        } as Identity,
-        ...previous,
-      ]);
+      const savedIdentity: Identity = {
+        ...created,
+        profile_json: {
+          scene,
+          pose,
+          images: uploadedPaths,
+        },
+      };
 
+      setIdentities((previous) => [savedIdentity, ...previous]);
       references.forEach((reference) => URL.revokeObjectURL(reference.preview));
       setReferences([]);
       setIdentityName("");
@@ -250,124 +312,191 @@ export default function Home() {
         <section className="panel">
           <p>Cargando tu espacio...</p>
         </section>
-      ) : (
-        <>
-          <section className="workspace">
-            <article className="panel">
-              <h3>Nueva identidad</h3>
-              <p className="description">
-                Asigna un nombre y añade las imágenes de referencia.
-                Se guardarán en tu espacio privado.
-              </p>
+      ) : selectedIdentity ? (
+        <section className="panel identity-detail">
+          <button
+            type="button"
+            className="detail-back"
+            onClick={() => setSelectedIdentity(null)}
+          >
+            ← Volver a mis identidades
+          </button>
 
-              <label htmlFor="identity-name">Nombre de la identidad</label>
+          <p className="eyebrow">FICHA DE IDENTIDAD</p>
+          <h2>{selectedIdentity.name}</h2>
+          <p className="description">
+            Creada:{" "}
+            {new Date(selectedIdentity.created_at).toLocaleDateString("es-MX")}
+          </p>
+
+          <div className="profile-settings">
+            <p>
+              <strong>Estilo de escena:</strong>{" "}
+              {selectedIdentity.profile_json?.scene ?? "No especificado"}
+            </p>
+            <p>
+              <strong>Pose o acción:</strong>{" "}
+              {selectedIdentity.profile_json?.pose ?? "No especificada"}
+            </p>
+          </div>
+
+          <h3>Fotografías de referencia</h3>
+
+          {loadingImages ? (
+            <p>Cargando fotografías privadas...</p>
+          ) : savedImages.length > 0 ? (
+            <div className="reference-grid saved-reference-grid">
+              {savedImages.map((image, index) => (
+                <div className="reference-card" key={image.path}>
+                  <a
+                    href={image.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Abrir fotografía ${index + 1}`}
+                  >
+                    <img
+                      src={image.url}
+                      alt={`Referencia ${index + 1} de ${selectedIdentity.name}`}
+                    />
+                  </a>
+                  <span>Referencia {index + 1}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="description">
+              No se pudieron cargar las fotografías. Comprueba que los archivos
+              existan y que tu cuenta tenga permiso para leerlos.
+            </p>
+          )}
+        </section>
+      ) : (
+        <section className="workspace">
+          <article className="panel">
+            <h3>Nueva identidad</h3>
+            <p className="description">
+              Asigna un nombre y añade las imágenes de referencia.
+              Se guardarán en tu espacio privado.
+            </p>
+
+            <label htmlFor="identity-name">Nombre de la identidad</label>
+            <input
+              id="identity-name"
+              value={identityName}
+              onChange={(event) => setIdentityName(event.target.value)}
+              placeholder="Ej. Identidad editorial"
+            />
+
+            <div className="upload-area">
+              <label htmlFor="reference-images">
+                Imágenes de referencia (máximo 12)
+              </label>
               <input
-                id="identity-name"
-                value={identityName}
-                onChange={(event) => setIdentityName(event.target.value)}
-                placeholder="Ej. Identidad editorial"
+                id="reference-images"
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={(event) => {
+                  addReferences(event.target.files);
+                  event.target.value = "";
+                }}
               />
 
-              <div className="upload-area">
-                <label htmlFor="reference-images">Imágenes de referencia (máximo 12)</label>
-                <input
-                  id="reference-images"
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={(event) => {
-                    addReferences(event.target.files);
-                    event.target.value = "";
-                  }}
-                />
-
-                <div className="reference-grid">
-                  {references.map((reference) => (
-                    <div className="reference-card" key={reference.id}>
-                      <img src={reference.preview} alt={reference.name} />
-                      <span>{reference.name}</span>
-                      <button
-                        className="remove-reference"
-                        type="button"
-                        aria-label={`Quitar ${reference.name}`}
-                        onClick={() => removeReference(reference.id)}
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ))}
-                </div>
+              <div className="reference-grid">
+                {references.map((reference) => (
+                  <div className="reference-card" key={reference.id}>
+                    <img src={reference.preview} alt={reference.name} />
+                    <span>{reference.name}</span>
+                    <button
+                      className="remove-reference"
+                      type="button"
+                      aria-label={`Quitar ${reference.name}`}
+                      onClick={() => removeReference(reference.id)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
               </div>
+            </div>
 
-              <label htmlFor="scene">Estilo de escena</label>
-              <select
-                id="scene"
-                value={scene}
-                onChange={(event) => setScene(event.target.value)}
-              >
-                <option>Editorial elegante</option>
-                <option>Moda urbana</option>
-                <option>Retrato cinematográfico</option>
-                <option>Estilo de vida mediterráneo</option>
-                <option>Fantasía realista</option>
-              </select>
+            <label htmlFor="scene">Estilo de escena</label>
+            <select
+              id="scene"
+              value={scene}
+              onChange={(event) => setScene(event.target.value)}
+            >
+              <option>Editorial elegante</option>
+              <option>Moda urbana</option>
+              <option>Retrato cinematográfico</option>
+              <option>Estilo de vida mediterráneo</option>
+              <option>Fantasía realista</option>
+            </select>
 
-              <label htmlFor="pose">Pose o actitud</label>
-              <select
-                id="pose"
-                value={pose}
-                onChange={(event) => setPose(event.target.value)}
-              >
-                <option>De pie, desenfadada</option>
-                <option>Sentada con elegancia</option>
-                <option>Caminando</option>
-                <option>Sonriendo a la cámara</option>
-                <option>Actitud rockera</option>
-                <option>Pose editorial dinámica</option>
-              </select>
+            <label htmlFor="pose">Pose o actitud</label>
+            <select
+              id="pose"
+              value={pose}
+              onChange={(event) => setPose(event.target.value)}
+            >
+              <option>De pie, desenfadada</option>
+              <option>Sentada con elegancia</option>
+              <option>Caminando</option>
+              <option>Sonriendo a la cámara</option>
+              <option>Actitud rockera</option>
+              <option>Pose editorial dinámica</option>
+            </select>
 
-              <button
-                type="button"
-                onClick={createIdentity}
-                disabled={saving || loading}
-              >
-                {saving ? "Guardando..." : "Guardar identidad"}
-              </button>
+            <button
+              type="button"
+              onClick={createIdentity}
+              disabled={saving}
+            >
+              {saving ? "Guardando..." : "Guardar identidad"}
+            </button>
 
-              {message && (
-                <p className="description" role="status">{message}</p>
-              )}
-            </article>
+            {message && (
+              <p className="description" role="status">{message}</p>
+            )}
+          </article>
 
-            <article className="panel">
-              <h3>Mis identidades</h3>
-              <p className="description">
-                Tus perfiles guardados aparecerán aquí incluso después de
-                cerrar o volver a abrir la aplicación.
-              </p>
+          <article className="panel">
+            <h3>Mis identidades</h3>
+            <p className="description">
+              Abre una identidad para ver sus fotografías y configuración.
+            </p>
 
-              {identities.length === 0 ? (
-                <p className="empty-state">
-                  Aún no hay identidades guardadas.
-                </p>
-              ) : (
-                <div className="identity-list">
-                  {identities.map((identity) => (
-                    <div className="identity-item" key={identity.id}>
+            {identities.length === 0 ? (
+              <p className="empty-state">Aún no hay identidades guardadas.</p>
+            ) : (
+              <div className="identity-list">
+                {identities.map((identity) => (
+                  <button
+                    type="button"
+                    className="identity-open"
+                    key={identity.id}
+                    onClick={() => {
+                      setMessage("");
+                      setSelectedIdentity(identity);
+                    }}
+                  >
+                    <span className="identity-open-text">
                       <strong>{identity.name}</strong>
-                      <p className="description">
+                      <span className="description">
                         {identity.profile_json?.images?.length ?? 0} imágenes
-                      </p>
-                      <p className="description">
-                        Creada: {new Date(identity.created_at).toLocaleDateString("es-MX")}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </article>
-          </section>
-        </>
+                      </span>
+                      <span className="description">
+                        Creada:{" "}
+                        {new Date(identity.created_at).toLocaleDateString("es-MX")}
+                      </span>
+                    </span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </article>
+        </section>
       )}
     </main>
   );
