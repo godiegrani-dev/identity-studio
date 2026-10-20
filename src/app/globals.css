@@ -1,0 +1,281 @@
+
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap");
+
+:root {
+  --background: #f4f1eb;
+  --foreground: #27251f;
+  --muted: #777268;
+  --border: #e3ddd2;
+  --accent: #9b7952;
+  --panel: #fffefa;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: "DM Sans", sans-serif;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+.studio {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 28px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 26px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: #28261f;
+  color: #f4e5cc;
+  font-size: 28px;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 2px;
+}
+
+.topbar p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.status {
+  margin-left: auto;
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: 30px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.welcome {
+  padding: 56px 0 38px;
+  max-width: 680px;
+}
+
+.eyebrow,
+.step {
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.welcome h2 {
+  margin: 14px 0;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(38px, 6vw, 62px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -1.5px;
+}
+
+.welcome > p:last-child {
+  max-width: 510px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.panel {
+  padding: 26px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 8px 30px #3c30200a;
+}
+
+.panel h3 {
+  margin: 12px 0 8px;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 25px;
+  font-weight: 500;
+}
+
+.description {
+  margin: 0 0 24px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.panel label {
+  display: block;
+  margin: 18px 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.panel input,
+.panel select {
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  background: white;
+  color: var(--foreground);
+  font-size: 13px;
+}
+
+.panel input:focus,
+.panel select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #9b79521a;
+}
+
+.upload-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 22px;
+  padding: 30px 16px;
+  border: 1px dashed #cfc5b5;
+  border-radius: 13px;
+  text-align: center;
+}
+
+.upload-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #f1e9dc;
+  color: var(--accent);
+  font-size: 24px;
+}
+
+.upload-area strong {
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.upload-area p {
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 24px;
+  padding: 18px;
+  border-radius: 12px;
+  background: #f5f0e7;
+}
+
+.preview span {
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+}
+
+.preview strong {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 20px;
+}
+
+.preview p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.panel button {
+  width: 100%;
+  min-height: 47px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #292720;
+  color: white;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.panel button:hover {
+  background: #514633;
+}
+
+footer {
+  padding: 35px 0;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .studio {
+    padding: 0 16px;
+  }
+
+  .topbar {
+    padding: 20px 0;
+  }
+
+  .topbar h1 {
+    font-size: 12px;
+  }
+
+  .status {
+    display: none;
+  }
+
+  .welcome {
+    padding: 40px 0 28px;
+  }
+
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .panel {
+    padding: 20px;
+  }
+}
