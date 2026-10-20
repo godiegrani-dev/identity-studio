@@ -55,6 +55,7 @@ export default function Home() {
   const [editPose, setEditPose] = useState("De pie, desenfadada");
   const [extraReferences, setExtraReferences] = useState<File[]>([]);
   const [savingEdits, setSavingEdits] = useState(false);
+  const [masterPrompt, setMasterPrompt] = useState("");
   const [editFace, setEditFace] = useState("");
   const [editHairEyes, setEditHairEyes] = useState("");
   const [editPhysique, setEditPhysique] = useState("");
@@ -189,6 +190,49 @@ export default function Home() {
     );
   }
 
+function generateMasterPrompt(identity: Identity) {
+  const profile = identity.profile_json;
+  const dna = profile?.visualDna;
+
+  const sections = [
+    "MASTER IDENTITY LOCK — HIGH-FIDELITY VISUAL PROMPT",
+    "",
+    "IDENTITY",
+    `Identity name: ${identity.name}`,
+    "Use the supplied reference photographs as visual guidance for this identity.",
+    "",
+    "FACE AND IDENTITY",
+    dna?.face?.trim() || "No facial description provided. Use the reference photographs as guidance.",
+    "",
+    "HAIR AND EYES",
+    dna?.hairEyes?.trim() || "No hair or eye description provided. Use the reference photographs as guidance.",
+    "",
+    "PHYSIQUE AND PROPORTIONS",
+    dna?.physique?.trim() || "No physique description provided. Preserve natural, reference-consistent proportions.",
+    "",
+    "DISTINCTIVE FEATURES",
+    dna?.distinctiveFeatures?.trim() || "No distinctive features specified. Preserve visible identifying details from the references.",
+    "",
+    "IDENTITY PRESERVATION RULES",
+    dna?.identityLock?.trim() || "Preserve the described identity consistently. Do not invent unsupported facial or physical traits.",
+    "Wardrobe, pose, expression, lighting and environment must not redefine the underlying identity.",
+    "",
+    "SCENE",
+    profile?.scene || "Editorial elegante",
+    "",
+    "POSE OR ACTION",
+    profile?.pose || "De pie, desenfadada",
+    "",
+    "REFERENCE GUIDANCE",
+    `${profile?.images?.length ?? 0} reference image(s) are associated with this identity in the private library. Attach or select those images in the image-generation tool when needed; this text alone does not transmit them.`,
+    "",
+    "QUALITY",
+    "Create a coherent, photorealistic image with natural skin texture, realistic anatomy, consistent facial features and physically plausible lighting.",
+  ];
+
+  setMasterPrompt(sections.join("\n"));
+}
+  
 async function saveIdentityEdits() {
   if (!supabase || !selectedIdentity) return;
 
@@ -747,6 +791,45 @@ async function deleteIdentity() {
 </button>
 
           <h3>Fotografías de referencia</h3>
+          
+<div className="master-prompt-section">
+  <h3>Prompt maestro</h3>
+  <p className="description">
+    Construye un prompt reutilizable con el ADN visual, la escena y la pose
+    de esta identidad.
+  </p>
+
+  <button
+    type="button"
+    onClick={() => generateMasterPrompt(selectedIdentity)}
+  >
+    Generar prompt maestro
+  </button>
+
+  {masterPrompt && (
+    <div className="master-prompt-result">
+      <label htmlFor="master-prompt-output">Prompt generado</label>
+      <textarea
+        id="master-prompt-output"
+        rows={16}
+        value={masterPrompt}
+        onChange={(event) => setMasterPrompt(event.target.value)}
+      />
+
+      <button
+        type="button"
+        onClick={() => {
+          void navigator.clipboard.writeText(masterPrompt).then(
+            () => setMessage("Prompt copiado al portapapeles."),
+            () => setMessage("No se pudo copiar automáticamente. Selecciona el texto y cópialo manualmente.")
+          );
+        }}
+      >
+        Copiar prompt
+      </button>
+    </div>
+  )}
+</div>
 
           {loadingImages ? (
             <p>Cargando fotografías privadas...</p>
