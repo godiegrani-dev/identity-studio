@@ -1042,6 +1042,7 @@ async function deleteIdentity() {
         
         <button
           type="button"
+          className="scene-generate-button"
           onClick={generateCombinedPrompt}
         >
           Generar prompt combinado
