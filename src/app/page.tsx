@@ -55,6 +55,11 @@ export default function Home() {
   const [poseDescription, setPoseDescription] = useState("");
   const [environmentName, setEnvironmentName] = useState("");
   const [environmentDescription, setEnvironmentDescription] = useState("");
+  const [selectedWardrobeId, setSelectedWardrobeId] = useState("");
+  const [selectedPoseId, setSelectedPoseId] = useState("");
+  const [selectedEnvironmentId, setSelectedEnvironmentId] = useState("");
+  const [selectedIdentityId, setSelectedIdentityId] = useState("");
+  const [combinedPrompt, setCombinedPrompt] = useState("");
   const [poses, setPoses] = useState<LibraryItem[]>([]);
   const [environments, setEnvironments] = useState<LibraryItem[]>([]);
   const [selectedIdentity, setSelectedIdentity] =
@@ -203,6 +208,73 @@ async function saveEnvironment() {
   setEnvironmentName("");
   setEnvironmentDescription("");
   setMessage("Ambiente guardado correctamente.");
+}
+
+function generateCombinedPrompt() {
+  const identity = identities.find(
+    (item) => item.id === selectedIdentityId
+  );
+  const wardrobe = wardrobes.find(
+    (item) => item.id === selectedWardrobeId
+  );
+  const pose = poses.find(
+    (item) => item.id === selectedPoseId
+  );
+  const environment = environments.find(
+    (item) => item.id === selectedEnvironmentId
+  );
+
+  if (!identity) {
+    setMessage("Selecciona una identidad.");
+    return;
+  }
+
+  const sections = [
+    "MASTER IDENTITY LOCK — SCENE COMBINATION",
+    "",
+    "IDENTITY",
+    `Preserve the exact visual identity of ${identity.name}.`,
+    "Keep the established facial features, hair, eyes, physique, and distinctive traits unchanged.",
+    identity.profile_json?.visualDna?.face
+      ? `Face: ${identity.profile_json.visualDna.face}`
+      : "",
+    identity.profile_json?.visualDna?.hairEyes
+      ? `Hair and eyes: ${identity.profile_json.visualDna.hairEyes}`
+      : "",
+    identity.profile_json?.visualDna?.physique
+      ? `Physique: ${identity.profile_json.visualDna.physique}`
+      : "",
+    identity.profile_json?.visualDna?.distinctiveFeatures
+      ? `Distinctive features: ${identity.profile_json.visualDna.distinctiveFeatures}`
+      : "",
+    identity.profile_json?.visualDna?.identityLock
+      ? `Identity preservation rules: ${identity.profile_json.visualDna.identityLock}`
+      : "",
+    "",
+    "WARDROBE",
+    wardrobe
+      ? `${wardrobe.name}: ${wardrobe.description || "Use the saved wardrobe description."}`
+      : "Choose wardrobe appropriate to the scene.",
+    "",
+    "POSE AND EXPRESSION",
+    pose
+      ? `${pose.name}: ${pose.description || "Use the saved pose description."}`
+      : "Choose a natural editorial pose and expression.",
+    "",
+    "ENVIRONMENT",
+    environment
+      ? `${environment.name}: ${environment.description || "Use the saved environment description."}`
+      : "Choose an environment appropriate to the scene.",
+    "",
+    "IDENTITY RULE",
+    "Changing wardrobe, pose, or environment must never redefine the person's identity.",
+    "",
+    "QUALITY",
+    "Photorealistic, anatomically coherent, detailed textures, natural proportions, professional editorial lighting."
+  ];
+
+  setCombinedPrompt(sections.filter(Boolean).join("\n"));
+  setMessage("Prompt combinado generado.");
 }
 
   useEffect(() => {
@@ -897,6 +969,95 @@ async function deleteIdentity() {
         <p className="eyebrow">TU ARCHIVO CREATIVO</p>
         <h2>Identidades que permanecen.</h2>
         <p>Organiza tus referencias y prepara nuevas escenas visuales.</p>
+      </section>
+
+      <section className="library-section">
+        <h2>Combinador de escenas</h2>
+        <p>Combina una identidad con vestuario, pose y ambiente.</p>
+
+        <label htmlFor="scene-identity">Identidad</label>
+        <select
+          id="scene-identity"
+          value={selectedIdentityId}
+          onChange={(event) => setSelectedIdentityId(event.target.value)}
+        >
+          <option value="">Selecciona una identidad</option>
+          {identities.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+
+        <label htmlFor="scene-wardrobe">Vestuario</label>
+        <select
+          id="scene-wardrobe"
+          value={selectedWardrobeId}
+          onChange={(event) => setSelectedWardrobeId(event.target.value)}
+        >
+          <option value="">Selecciona un vestuario</option>
+          {wardrobes.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+
+        <label htmlFor="scene-pose">Pose</label>
+        <select
+          id="scene-pose"
+          value={selectedPoseId}
+          onChange={(event) => setSelectedPoseId(event.target.value)}
+        >
+          <option value="">Selecciona una pose</option>
+          {poses.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+
+        <label htmlFor="scene-environment">Ambiente</label>
+        <select
+          id="scene-environment"
+          value={selectedEnvironmentId}
+          onChange={(event) => setSelectedEnvironmentId(event.target.value)}
+        >
+          <option value="">Selecciona un ambiente</option>
+          {environments.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+        
+        <button
+          type="button"
+          onClick={generateCombinedPrompt}
+        >
+          Generar prompt combinado
+        </button>
+
+        {combinedPrompt && (
+          <div className="master-prompt-result">
+            <label htmlFor="combined-prompt">Prompt generado</label>
+            <textarea
+              id="combined-prompt"
+              value={combinedPrompt}
+              onChange={(event) => setCombinedPrompt(event.target.value)}
+              rows={18}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(combinedPrompt);
+                setMessage("Prompt copiado al portapapeles.");
+              }}
+            >
+              Copiar prompt
+            </button>
+          </div>
+        )}
       </section>
 
       {loading ? (
