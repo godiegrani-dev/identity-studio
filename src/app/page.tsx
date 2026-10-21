@@ -51,6 +51,8 @@ export default function Home() {
   const [wardrobes, setWardrobes] = useState<LibraryItem[]>([]);  
   const [wardrobeName, setWardrobeName] = useState("");
   const [wardrobeDescription, setWardrobeDescription] = useState("");
+  const [poseName, setPoseName] = useState("");
+  const [poseDescription, setPoseDescription] = useState("");
   const [poses, setPoses] = useState<LibraryItem[]>([]);
   const [environments, setEnvironments] = useState<LibraryItem[]>([]);
   const [selectedIdentity, setSelectedIdentity] =
@@ -119,6 +121,46 @@ async function saveWardrobe() {
   setWardrobeName("");
   setWardrobeDescription("");
   setMessage("Vestuario guardado correctamente.");
+}
+
+async function savePose() {
+  if (!supabase || !userId) {
+    setMessage("Inicia sesión para guardar la pose.");
+    return;
+  }
+
+  const name = poseName.trim();
+  const description = poseDescription.trim();
+
+  if (!name) {
+    setMessage("Escribe un nombre para la pose.");
+    return;
+  }
+
+  setSaving(true);
+  setMessage("");
+
+  const { data, error } = await supabase
+    .from("poses")
+    .insert({
+      owner_id: userId,
+      name,
+      description,
+    })
+    .select("id, name, description, created_at")
+    .single();
+
+  setSaving(false);
+
+  if (error) {
+    setMessage("No se pudo guardar la pose: " + error.message);
+    return;
+  }
+
+  setPoses((current) => [data as LibraryItem, ...current]);
+  setPoseName("");
+  setPoseDescription("");
+  setMessage("Pose guardada correctamente.");
 }
 
   useEffect(() => {
@@ -712,7 +754,55 @@ async function deleteIdentity() {
           </ul>
         )}
       </section>
+    
+      <section className="library-section">
+        <h2>Biblioteca de poses</h2>
+        <p>Guarda poses y expresiones para reutilizarlas en distintas escenas.</p>
 
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void savePose();
+          }}
+        >
+          <label htmlFor="pose-name">Nombre de la pose</label>
+          <input
+            id="pose-name"
+            value={poseName}
+            onChange={(event) => setPoseName(event.target.value)}
+            placeholder="Ej. De pie, mirando a cámara"
+            required
+          />
+
+          <label htmlFor="pose-description">Descripción de la pose</label>
+          <textarea
+            id="pose-description"
+            value={poseDescription}
+            onChange={(event) => setPoseDescription(event.target.value)}
+            placeholder="Postura corporal, posición de brazos, expresión facial..."
+            rows={4}
+          />
+
+          <button type="submit" disabled={saving}>
+            {saving ? "Guardando..." : "Guardar pose"}
+          </button>
+        </form>
+
+        <h3>Poses guardadas</h3>
+        {poses.length === 0 ? (
+          <p>Aún no hay poses guardadas.</p>
+        ) : (
+          <ul>
+            {poses.map((item) => (
+              <li key={item.id}>
+                <strong>{item.name}</strong>
+                {item.description && <p>{item.description}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      
       <section className="welcome">
         <p className="eyebrow">TU ARCHIVO CREATIVO</p>
         <h2>Identidades que permanecen.</h2>
