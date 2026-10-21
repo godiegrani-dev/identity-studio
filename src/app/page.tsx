@@ -869,7 +869,7 @@ async function deleteIdentity() {
         )}
       </section>
     
-       <section className="scene-combiner">
+       <section className="library-section">
         <h2>Biblioteca de poses</h2>
         <p>Guarda poses y expresiones para reutilizarlas en distintas escenas.</p>
 
@@ -971,7 +971,7 @@ async function deleteIdentity() {
         <p>Organiza tus referencias y prepara nuevas escenas visuales.</p>
       </section>
 
-      <section className="library-section">
+      <section className="scene-combiner">
         <h2>Combinador de escenas</h2>
        
         <div className="scene-fields">
