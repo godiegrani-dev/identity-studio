@@ -48,7 +48,9 @@ export default function Home() {
   const router = useRouter();
   const [userId, setUserId] = useState("");
   const [identities, setIdentities] = useState<Identity[]>([]);
-  const [wardrobes, setWardrobes] = useState<LibraryItem[]>([]);
+  const [wardrobes, setWardrobes] = useState<LibraryItem[]>([]);  
+  const [wardrobeName, setWardrobeName] = useState("");
+  const [wardrobeDescription, setWardrobeDescription] = useState("");
   const [poses, setPoses] = useState<LibraryItem[]>([]);
   const [environments, setEnvironments] = useState<LibraryItem[]>([]);
   const [selectedIdentity, setSelectedIdentity] =
@@ -78,7 +80,47 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-    
+  
+async function saveWardrobe() {
+  if (!supabase || !userId) {
+    setMessage("Inicia sesión para guardar el vestuario.");
+    return;
+  }
+
+  const name = wardrobeName.trim();
+  const description = wardrobeDescription.trim();
+
+  if (!name) {
+    setMessage("Escribe un nombre para el vestuario.");
+    return;
+  }
+
+  setSaving(true);
+  setMessage("");
+
+  const { data, error } = await supabase
+    .from("wardrobes")
+    .insert({
+      owner_id: userId,
+      name,
+      description,
+    })
+    .select("id, name, description, created_at")
+    .single();
+
+  setSaving(false);
+
+  if (error) {
+    setMessage("No se pudo guardar el vestuario: " + error.message);
+    return;
+  }
+
+  setWardrobes((current) => [data as LibraryItem, ...current]);
+  setWardrobeName("");
+  setWardrobeDescription("");
+  setMessage("Vestuario guardado correctamente.");
+}
+
   useEffect(() => {
     let active = true;
 
@@ -622,6 +664,54 @@ async function deleteIdentity() {
         </div>
         <button type="button" onClick={signOut}>Salir</button>
       </header>
+
+      <section className="library-section">
+        <h2>Biblioteca de vestuarios</h2>
+        <p>Guarda conjuntos para reutilizarlos en futuras escenas.</p>
+
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveWardrobe();
+          }}
+        >
+          <label htmlFor="wardrobe-name">Nombre del vestuario</label>
+          <input
+            id="wardrobe-name"
+            value={wardrobeName}
+            onChange={(event) => setWardrobeName(event.target.value)}
+            placeholder="Ej. Vestido rojo de gala"
+            required
+          />
+
+          <label htmlFor="wardrobe-description">Descripción</label>
+          <textarea
+            id="wardrobe-description"
+            value={wardrobeDescription}
+            onChange={(event) => setWardrobeDescription(event.target.value)}
+            placeholder="Prendas, colores, materiales, calzado y accesorios..."
+            rows={4}
+          />
+
+          <button type="submit" disabled={saving}>
+            {saving ? "Guardando..." : "Guardar vestuario"}
+          </button>
+        </form>
+
+        <h3>Vestuario guardado</h3>
+        {wardrobes.length === 0 ? (
+          <p>Aún no hay vestuarios guardados.</p>
+        ) : (
+          <ul>
+            {wardrobes.map((item) => (
+              <li key={item.id}>
+                <strong>{item.name}</strong>
+                {item.description && <p>{item.description}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="welcome">
         <p className="eyebrow">TU ARCHIVO CREATIVO</p>
