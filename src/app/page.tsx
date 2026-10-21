@@ -32,6 +32,13 @@ type ReferenceImage = {
   preview: string;
 };
 
+type LibraryItem = {
+  id: string;
+  name: string;
+  description: string;
+  created_at: string;
+};
+
 type SavedImage = {
   path: string;
   url: string;
@@ -41,6 +48,9 @@ export default function Home() {
   const router = useRouter();
   const [userId, setUserId] = useState("");
   const [identities, setIdentities] = useState<Identity[]>([]);
+  const [wardrobes, setWardrobes] = useState<LibraryItem[]>([]);
+  const [poses, setPoses] = useState<LibraryItem[]>([]);
+  const [environments, setEnvironments] = useState<LibraryItem[]>([]);
   const [selectedIdentity, setSelectedIdentity] =
     useState<Identity | null>(null);
   const [savedImages, setSavedImages] = useState<SavedImage[]>([]);
@@ -104,8 +114,34 @@ export default function Home() {
       } else {
         setIdentities((rows ?? []) as Identity[]);
       }
+  
+const [wardrobesResult, posesResult, environmentsResult] =
+  await Promise.all([
+    supabase
+      .from("wardrobes")
+      .select("id, name, description, created_at")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("poses")
+      .select("id, name, description, created_at")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("environments")
+      .select("id, name, description, created_at")
+      .order("created_at", { ascending: false }),
+  ]);
 
-      setLoading(false);
+if (!active) return;
+
+if (wardrobesResult.error || posesResult.error || environmentsResult.error) {
+  setMessage("Las identidades se cargaron, pero hubo un problema al cargar las bibliotecas.");
+} else {
+  setWardrobes((wardrobesResult.data ?? []) as LibraryItem[]);
+  setPoses((posesResult.data ?? []) as LibraryItem[]);
+  setEnvironments((environmentsResult.data ?? []) as LibraryItem[]);
+}
+
+     setLoading(false);
     }
 
     initialize();
