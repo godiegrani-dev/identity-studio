@@ -398,3 +398,105 @@ footer {
   resize: vertical;
 }
 
+/* Biblioteca de vestuarios */
+.library-section {
+  margin: 28px 0;
+  padding: 28px;
+  background: var(--surface, #fffdf9);
+  border: 1px solid var(--border, #e5ded3);
+  border-radius: 16px;
+}
+
+.library-section h2 {
+  margin: 0 0 8px;
+  font-size: 1.5rem;
+}
+
+.library-section > p {
+  margin: 0 0 24px;
+  color: var(--muted, #716b63);
+}
+
+.library-section form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  max-width: 680px;
+}
+
+.library-section label {
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+.library-section input,
+.library-section textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border, #d8d0c5);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text, #292721);
+  font: inherit;
+}
+
+.library-section textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.library-section form button {
+  align-self: flex-start;
+  margin-top: 8px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 8px;
+  background: #292721;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.library-section form button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.library-section h3 {
+  margin-top: 28px;
+}
+
+.library-section ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.library-section li {
+  padding: 16px;
+  border: 1px solid var(--border, #e5ded3);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.library-section li p {
+  margin-bottom: 0;
+  color: var(--muted, #716b63);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 600px) {
+  .library-section {
+    padding: 18px;
+  }
+
+  .library-section form button {
+    width: 100%;
+  }
+}
+
