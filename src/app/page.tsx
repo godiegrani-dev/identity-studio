@@ -53,6 +53,8 @@ export default function Home() {
   const [wardrobeDescription, setWardrobeDescription] = useState("");
   const [poseName, setPoseName] = useState("");
   const [poseDescription, setPoseDescription] = useState("");
+  const [environmentName, setEnvironmentName] = useState("");
+  const [environmentDescription, setEnvironmentDescription] = useState("");
   const [poses, setPoses] = useState<LibraryItem[]>([]);
   const [environments, setEnvironments] = useState<LibraryItem[]>([]);
   const [selectedIdentity, setSelectedIdentity] =
@@ -161,6 +163,46 @@ async function savePose() {
   setPoseName("");
   setPoseDescription("");
   setMessage("Pose guardada correctamente.");
+}
+
+async function saveEnvironment() {
+  if (!supabase || !userId) {
+    setMessage("Inicia sesión para guardar el ambiente.");
+    return;
+  }
+
+  const name = environmentName.trim();
+  const description = environmentDescription.trim();
+
+  if (!name) {
+    setMessage("Escribe un nombre para el ambiente.");
+    return;
+  }
+
+  setSaving(true);
+  setMessage("");
+
+  const { data, error } = await supabase
+    .from("environments")
+    .insert({
+      owner_id: userId,
+      name,
+      description,
+    })
+    .select("id, name, description, created_at")
+    .single();
+
+  setSaving(false);
+
+  if (error) {
+    setMessage("No se pudo guardar el ambiente: " + error.message);
+    return;
+  }
+
+  setEnvironments((current) => [data as LibraryItem, ...current]);
+  setEnvironmentName("");
+  setEnvironmentDescription("");
+  setMessage("Ambiente guardado correctamente.");
 }
 
   useEffect(() => {
@@ -803,6 +845,54 @@ async function deleteIdentity() {
         )}
       </section>
       
+      <section className="library-section">
+        <h2>Biblioteca de ambientes</h2>
+        <p>Guarda escenarios para reutilizarlos en distintas escenas.</p>
+
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveEnvironment();
+          }}
+        >
+          <label htmlFor="environment-name">Nombre del ambiente</label>
+          <input
+            id="environment-name"
+            value={environmentName}
+            onChange={(event) => setEnvironmentName(event.target.value)}
+            placeholder="Ej. Escalera interior de lujo"
+            required
+          />
+
+          <label htmlFor="environment-description">Descripción del ambiente</label>
+          <textarea
+            id="environment-description"
+            value={environmentDescription}
+            onChange={(event) => setEnvironmentDescription(event.target.value)}
+            placeholder="Ubicación, materiales, decoración, atmósfera..."
+            rows={4}
+          />
+
+          <button type="submit" disabled={saving}>
+            {saving ? "Guardando..." : "Guardar ambiente"}
+          </button>
+        </form>
+
+        <h3>Ambientes guardados</h3>
+        {environments.length === 0 ? (
+          <p>Aún no hay ambientes guardados.</p>
+        ) : (
+          <ul>
+            {environments.map((item) => (
+              <li key={item.id}>
+                <strong>{item.name}</strong>
+                {item.description && <p>{item.description}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <section className="welcome">
         <p className="eyebrow">TU ARCHIVO CREATIVO</p>
         <h2>Identidades que permanecen.</h2>
