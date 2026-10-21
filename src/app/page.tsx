@@ -869,7 +869,7 @@ async function deleteIdentity() {
         )}
       </section>
     
-      <section className="library-section">
+       <section className="scene-combiner">
         <h2>Biblioteca de poses</h2>
         <p>Guarda poses y expresiones para reutilizarlas en distintas escenas.</p>
 
@@ -973,63 +973,72 @@ async function deleteIdentity() {
 
       <section className="library-section">
         <h2>Combinador de escenas</h2>
-        <p>Combina una identidad con vestuario, pose y ambiente.</p>
+       
+        <div className="scene-fields">
+          <div className="scene-field">
+            <label htmlFor="scene-identity">Identidad</label>
+            <select
+              id="scene-identity"
+              value={selectedIdentityId}
+              onChange={(event) => setSelectedIdentityId(event.target.value)}
+            >
+              <option value="">Selecciona una identidad</option>
+              {identities.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <label htmlFor="scene-identity">Identidad</label>
-        <select
-          id="scene-identity"
-          value={selectedIdentityId}
-          onChange={(event) => setSelectedIdentityId(event.target.value)}
-        >
-          <option value="">Selecciona una identidad</option>
-          {identities.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+          <div className="scene-field">
+            <label htmlFor="scene-wardrobe">Vestuario</label>
+            <select
+              id="scene-wardrobe"
+              value={selectedWardrobeId}
+              onChange={(event) => setSelectedWardrobeId(event.target.value)}
+            >
+              <option value="">Selecciona un vestuario</option>
+              {wardrobes.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <label htmlFor="scene-wardrobe">Vestuario</label>
-        <select
-          id="scene-wardrobe"
-          value={selectedWardrobeId}
-          onChange={(event) => setSelectedWardrobeId(event.target.value)}
-        >
-          <option value="">Selecciona un vestuario</option>
-          {wardrobes.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+          <div className="scene-field">
+            <label htmlFor="scene-pose">Pose</label>
+            <select
+              id="scene-pose"
+              value={selectedPoseId}
+              onChange={(event) => setSelectedPoseId(event.target.value)}
+            >
+              <option value="">Selecciona una pose</option>
+              {poses.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <label htmlFor="scene-pose">Pose</label>
-        <select
-          id="scene-pose"
-          value={selectedPoseId}
-          onChange={(event) => setSelectedPoseId(event.target.value)}
-        >
-          <option value="">Selecciona una pose</option>
-          {poses.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-
-        <label htmlFor="scene-environment">Ambiente</label>
-        <select
-          id="scene-environment"
-          value={selectedEnvironmentId}
-          onChange={(event) => setSelectedEnvironmentId(event.target.value)}
-        >
-          <option value="">Selecciona un ambiente</option>
-          {environments.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+          <div className="scene-field">
+            <label htmlFor="scene-environment">Ambiente</label>
+            <select
+              id="scene-environment"
+              value={selectedEnvironmentId}
+              onChange={(event) => setSelectedEnvironmentId(event.target.value)}
+            >
+              <option value="">Selecciona un ambiente</option>
+              {environments.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
         
         <button
           type="button"
