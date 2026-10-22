@@ -1,5 +1,5 @@
 
-import OpenAI, { toFile, type ImagesResponse } from "openai";
+import OpenAI, { toFile } from "openai";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -55,7 +55,7 @@ if (
       ? (referenceImages as string[])
       : [];
 
-    let result: ImagesResponse;
+    let result: Awaited<ReturnType<typeof openai.images.generate>>;
 
     if (referenceUrls.length > 0) {
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
