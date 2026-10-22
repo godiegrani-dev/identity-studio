@@ -299,7 +299,8 @@ function generateCombinedPrompt() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          prompt: combinedPrompt,
+        prompt: combinedPrompt,
+        referenceImages: savedImages.map((item) => item.url),
         }),
       });
 
