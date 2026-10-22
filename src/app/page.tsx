@@ -61,6 +61,7 @@ export default function Home() {
   const [selectedIdentityId, setSelectedIdentityId] = useState("");
   const [combinedPrompt, setCombinedPrompt] = useState("");
   const [generatedImage, setGeneratedImage] = useState("");
+  const [showLargeImage, setShowLargeImage] = useState(false);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [imageError, setImageError] = useState("");
   const [poses, setPoses] = useState<LibraryItem[]>([]);
@@ -1130,6 +1131,7 @@ async function deleteIdentity() {
                 <img
                   src={generatedImage}
                   alt="Imagen generada por Identity Studio"
+                  onClick={() => setShowLargeImage(true)}
                   style={{
                     display: "block",
                     width: "160px",
@@ -1137,11 +1139,42 @@ async function deleteIdentity() {
                     height: "auto",
                     borderRadius: "12px",
                     marginTop: "16px",
+                    cursor: "pointer",
                   }}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
+               
+    />
+
+    {showLargeImage && (
+      <div
+        onClick={() => setShowLargeImage(false)}
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 9999,
+          background: "rgba(0, 0, 0, 0.85)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "20px",
+          cursor: "zoom-out",
+        }}
+      >
+        <img
+          src={generatedImage}
+          alt="Imagen generada ampliada"
+          style={{
+            maxWidth: "95vw",
+            maxHeight: "90vh",
+            objectFit: "contain",
+            borderRadius: "12px",
+          }}
+        />
+      </div>
+    )}
+
+    <button
+      type="button"
+      onClick={() => {
                     const link = document.createElement("a");
                     link.href = generatedImage;
                     link.download = "identity-studio-generated.jpg";
