@@ -293,6 +293,7 @@ function generateCombinedPrompt() {
     setGeneratedImage("");
 
     console.log("Referencias enviadas:", savedImages.length);
+    setMessage(`Referencias preparadas: ${savedImages.length}`);
     
     try {
       const response = await fetch("/api/generate-image", {
