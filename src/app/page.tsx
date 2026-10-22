@@ -1126,7 +1126,7 @@ async function deleteIdentity() {
 
             {imageError && <p role="alert">{imageError}</p>}
 
-           
+          
 {generatedImage && (
   <div className="generated-image-result">
     <img
@@ -1143,6 +1143,10 @@ async function deleteIdentity() {
         cursor: "pointer",
       }}
     />
+
+    <p style={{ fontSize: "12px", marginTop: "6px" }}>
+      Pulsa la imagen para ampliarla.
+    </p>
 
     {showLargeImage && (
       <div
@@ -1173,26 +1177,22 @@ async function deleteIdentity() {
         />
       </div>
     )}
+
+    <button
+      type="button"
+      onClick={() => {
+        const link = document.createElement("a");
+        link.href = generatedImage;
+        link.download = "identity-studio-generated.jpg";
+        link.click();
+      }}
+    >
+      Descargar imagen
+    </button>
   </div>
 )}
 
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const link = document.createElement("a");
-                    link.href = generatedImage;
-                    link.download = "identity-studio-generated.jpg";
-                    link.click();
-                  }}
-                >
-                  Descargar imagen
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
+          </section>
 
       {loading ? (
         <section className="panel">
