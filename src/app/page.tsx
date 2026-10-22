@@ -60,6 +60,9 @@ export default function Home() {
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState("");
   const [selectedIdentityId, setSelectedIdentityId] = useState("");
   const [combinedPrompt, setCombinedPrompt] = useState("");
+  const [generatedImage, setGeneratedImage] = useState("");
+  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
+  const [imageError, setImageError] = useState("");
   const [poses, setPoses] = useState<LibraryItem[]>([]);
   const [environments, setEnvironments] = useState<LibraryItem[]>([]);
   const [selectedIdentity, setSelectedIdentity] =
@@ -274,10 +277,52 @@ function generateCombinedPrompt() {
   ];
 
   setCombinedPrompt(sections.filter(Boolean).join("\n"));
-  setMessage("Prompt combinado generado.");
-}
+
+    setMessage("Prompt combinado generado.");
+  }
+
+  async function generateImage() {
+    if (!combinedPrompt.trim()) {
+      setImageError("Primero genera un prompt combinado.");
+      return;
+    }
+
+    setIsGeneratingImage(true);
+    setImageError("");
+    setGeneratedImage("");
+
+    try {
+      const response = await fetch("/api/generate-image", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          prompt: combinedPrompt,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "No se pudo generar la imagen.");
+      }
+
+      setGeneratedImage(data.image);
+      setMessage("Imagen generada correctamente.");
+    } catch (error) {
+      setImageError(
+        error instanceof Error
+          ? error.message
+          : "Ocurrió un error al generar la imagen."
+      );
+    } finally {
+      setIsGeneratingImage(false);
+    }
+  }
 
   useEffect(() => {
+
     let active = true;
 
     async function initialize() {
@@ -1048,6 +1093,7 @@ async function deleteIdentity() {
           Generar prompt combinado
         </button>
 
+  
         {combinedPrompt && (
           <div className="master-prompt-result">
             <label htmlFor="combined-prompt">Prompt generado</label>
@@ -1057,6 +1103,7 @@ async function deleteIdentity() {
               onChange={(event) => setCombinedPrompt(event.target.value)}
               rows={18}
             />
+
             <button
               type="button"
               onClick={() => {
@@ -1066,6 +1113,45 @@ async function deleteIdentity() {
             >
               Copiar prompt
             </button>
+
+            <button
+              type="button"
+              className="scene-generate-button"
+              onClick={generateImage}
+              disabled={isGeneratingImage || !combinedPrompt.trim()}
+            >
+              {isGeneratingImage ? "Generando imagen..." : "Generar imagen"}
+            </button>
+
+            {imageError && <p role="alert">{imageError}</p>}
+
+            {generatedImage && (
+              <div className="generated-image-result">
+                <img
+                  src={generatedImage}
+                  alt="Imagen generada por Identity Studio"
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    maxWidth: "640px",
+                    height: "auto",
+                    borderRadius: "12px",
+                    marginTop: "16px",
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const link = document.createElement("a");
+                    link.href = generatedImage;
+                    link.download = "identity-studio-generated.jpg";
+                    link.click();
+                  }}
+                >
+                  Descargar imagen
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>
