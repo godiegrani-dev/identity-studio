@@ -58,17 +58,25 @@ export async function POST(request: Request) {
     return NextResponse.json({
       image: `data:image/jpeg;base64,${image}`,
     });
+
   } catch (error: unknown) {
     console.error("Error generando imagen:", error);
 
-    const message =
-      error instanceof OpenAI.APIError
-        ? `Error de OpenAI (${error.status ?? "desconocido"}).`
-        : "No se pudo generar la imagen. Inténtalo de nuevo.";
+    if (error instanceof OpenAI.APIError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: error.code,
+          requestId: error.request_id,
+        },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json(
-      { error: message },
+      { error: "No se pudo generar la imagen. Revisa los logs de Vercel." },
       { status: 500 }
     );
   }
 }
+
