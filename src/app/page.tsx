@@ -1191,8 +1191,11 @@ async function deleteIdentity() {
     </button>
   </div>
 )}
+          </div>
+        )}
 
-          </section>
+      {loading ? (
+
 
       {loading ? (
         <section className="panel">
