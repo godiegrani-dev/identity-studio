@@ -1132,8 +1132,8 @@ async function deleteIdentity() {
                   alt="Imagen generada por Identity Studio"
                   style={{
                     display: "block",
-                    width: "100%",
-                    maxWidth: "640px",
+                    width: "160px",
+                    maxWidth: "100%",
                     height: "auto",
                     borderRadius: "12px",
                     marginTop: "16px",
