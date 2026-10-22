@@ -1,5 +1,5 @@
 
-import OpenAI from "openai";
+import OpenAI, { toFile, type ImagesResponse } from "openai";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -22,6 +22,20 @@ export async function POST(request: Request) {
     const prompt =
       typeof body.prompt === "string" ? body.prompt.trim() : "";
 
+    const referenceImages: unknown = body.referenceImages;
+
+if (
+  referenceImages !== undefined &&
+  (!Array.isArray(referenceImages) ||
+    referenceImages.length > 4 ||
+    !referenceImages.every((url) => typeof url === "string"))
+) {
+  return NextResponse.json(
+    { error: "Las referencias deben ser una lista de hasta 4 imágenes." },
+    { status: 400 }
+  );
+}
+    
     if (!prompt) {
       return NextResponse.json(
         { error: "Escribe un prompt para generar la imagen." },
@@ -36,15 +50,122 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await openai.images.generate({
-      model: "gpt-image-2.5-sunburst",
-      prompt,
-      size: "1024x1536",
-      quality: "low",
-      n: 1,
-      output_format: "jpeg",
-      output_compression: 75,
-    });
+
+    const referenceUrls = Array.isArray(referenceImages)
+      ? (referenceImages as string[])
+      : [];
+
+    let result: ImagesResponse;
+
+    if (referenceUrls.length > 0) {
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+      if (!supabaseUrl) {
+        return NextResponse.json(
+          { error: "Falta configurar la URL de Supabase." },
+          { status: 500 }
+        );
+      }
+
+      const supabaseOrigin = new URL(supabaseUrl).origin;
+      const validatedUrls: URL[] = [];
+
+      for (const referenceUrl of referenceUrls) {
+        let parsedUrl: URL;
+
+        try {
+          parsedUrl = new URL(referenceUrl);
+        } catch {
+          return NextResponse.json(
+            { error: "Una URL de referencia no es válida." },
+            { status: 400 }
+          );
+        }
+
+        if (
+          parsedUrl.protocol !== "https:" ||
+          parsedUrl.origin !== supabaseOrigin ||
+          !parsedUrl.pathname.startsWith(
+            "/storage/v1/object/sign/identity-references/"
+          )
+        ) {
+          return NextResponse.json(
+            { error: "Una referencia no pertenece al almacenamiento permitido." },
+            { status: 400 }
+          );
+        }
+
+        validatedUrls.push(parsedUrl);
+      }
+
+      const referenceFiles = await Promise.all(
+        validatedUrls.map(async (url, index) => {
+          const response = await fetch(url, { cache: "no-store" });
+
+          if (!response.ok) {
+            throw new Error("No se pudo descargar una imagen de referencia.");
+          }
+
+          const contentType = response.headers
+            .get("content-type")
+            ?.split(";")[0]
+            .trim()
+            .toLowerCase();
+
+          const extensions: Record<string, string> = {
+            "image/jpeg": "jpg",
+            "image/png": "png",
+            "image/webp": "webp",
+          };
+
+          if (!contentType || !extensions[contentType]) {
+            throw new Error("Una referencia no tiene un formato de imagen compatible.");
+          }
+
+          const contentLength = Number(response.headers.get("content-length"));
+
+          if (
+          Number.isFinite(contentLength) &&
+          contentLength > 10 * 1024 * 1024
+          ) {
+          throw new Error("Cada imagen de referencia debe pesar como máximo 10 MB.");
+          }
+
+          const buffer = await response.arrayBuffer();
+
+          if (buffer.byteLength > 10 * 1024 * 1024) {
+          throw new Error("Cada imagen de referencia debe pesar como máximo 10 MB.");
+          }
+
+          return toFile(
+            new Uint8Array(buffer),
+            `reference-${index + 1}.${extensions[contentType]}`,
+            { type: contentType }
+          );
+        })
+      );
+
+      result = await openai.images.edit({
+        model: "gpt-image-2.5-sunburst",
+        image: referenceFiles,
+        prompt,
+        size: "1024x1536",
+        quality: "low",
+        n: 1,
+        output_format: "jpeg",
+        output_compression: 75,
+      });
+    } else {
+      result = await openai.images.generate({
+        model: "gpt-image-2.5-sunburst",
+        prompt,
+        size: "1024x1536",
+        quality: "low",
+        n: 1,
+        output_format: "jpeg",
+        output_compression: 75,
+      });
+    }
 
     const image = result.data?.[0]?.b64_json;
 
