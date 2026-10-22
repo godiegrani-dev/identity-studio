@@ -67,7 +67,7 @@ export async function POST(request: Request) {
         {
           error: error.message,
           code: error.code,
-          requestId: error.request_id,
+          requestId: error.requestID,
         },
         { status: 502 }
       );
