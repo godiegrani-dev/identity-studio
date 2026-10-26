@@ -171,7 +171,9 @@ export async function POST(request: Request) {
         { status: 502 }
       );
     }
-
+    
+    return NextResponse.json({ visualDna: JSON.parse(output) });
+    
   } catch (error: unknown) {
     console.error("Error analizando identidad:", error);
 
