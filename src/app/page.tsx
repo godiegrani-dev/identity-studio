@@ -702,11 +702,45 @@ if (wardrobesResult.error || posesResult.error || environmentsResult.error) {
     }
 
     loadPrivateImages();
+    loadSavedSheetImages();
 
     return () => {
       active = false;
     };
   }, [selectedIdentity]);
+
+  
+async function loadSavedSheetImages() {
+  if (!supabase || !selectedIdentity) {
+    setSavedSheetImages([]);
+    return;
+  }
+
+  const sheet = selectedIdentity.profile_json?.visualSheet ?? {};
+  const entries = Object.entries(sheet);
+
+  const results = await Promise.all(
+    entries.map(async ([view, path]) => {
+      const { data, error } = await supabase!
+        .storage
+        .from("identity-references")
+        .createSignedUrl(path, 60 * 60);
+
+      if (error || !data?.signedUrl) return null;
+
+      return {
+        view,
+        image: data.signedUrl,
+      };
+    })
+  );
+
+  setSavedSheetImages(
+    results.filter(
+      (item): item is { view: string; image: string } => item !== null
+    )
+  );
+}
 
   function addReferences(files: FileList | null) {
     if (!files) return;
@@ -1777,7 +1811,41 @@ async function deleteIdentity() {
     </div>
   )}
 </div>
-          
+
+
+<div className="master-prompt-section">
+  <h3>Ficha visual guardada</h3>
+  <p className="description">
+    Tomas aprobadas que se recuperaron del almacenamiento privado.
+  </p>
+
+  {savedSheetImages.length === 0 ? (
+    <p className="description">
+      Todavía no se han cargado tomas guardadas para esta identidad.
+    </p>
+  ) : (
+    <div className="generated-image-result">
+      {savedSheetImages.map((item) => (
+        <div key={item.view}>
+          <p>
+            {sheetViews.find((view) => view.id === item.view)?.label ??
+              item.view}
+          </p>
+          <img
+            src={item.image}
+            alt={`Ficha visual guardada: ${item.view}`}
+            style={{
+              width: "140px",
+              maxWidth: "100%",
+              borderRadius: "8px",
+            }}
+          />
+        </div>
+      ))}
+    </div>
+  )}
+</div>
+
 <div className="master-prompt-section">
   <h3>Prompt maestro</h3>
   <p className="description">
