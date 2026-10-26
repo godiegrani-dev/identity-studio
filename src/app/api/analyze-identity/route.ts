@@ -1,0 +1,192 @@
+
+import OpenAI, { toFile } from "openai";
+import { NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const openai = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY,
+});
+
+const fieldsSchema = {
+  type: "object",
+  properties: {
+    face: { type: "string" },
+    hairEyes: { type: "string" },
+    physique: { type: "string" },
+    distinctiveFeatures: { type: "string" },
+    identityLock: { type: "string" },
+  },
+  required: [
+    "face",
+    "hairEyes",
+    "physique",
+    "distinctiveFeatures",
+    "identityLock",
+  ],
+  additionalProperties: false,
+};
+
+export async function POST(request: Request) {
+  try {
+    if (!process.env.OPENAI_API_KEY) {
+      return NextResponse.json(
+        { error: "Falta configurar OPENAI_API_KEY." },
+        { status: 500 }
+      );
+    }
+
+    const body = await request.json();
+    const urls: unknown = body.referenceImages;
+
+    if (
+      !Array.isArray(urls) ||
+      urls.length < 1 ||
+      urls.length > 3 ||
+      !urls.every((url) => typeof url === "string")
+    ) {
+      return NextResponse.json(
+        { error: "Envía entre 1 y 3 imágenes de referencia." },
+        { status: 400 }
+      );
+    }
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+    if (!supabaseUrl) {
+      return NextResponse.json(
+        { error: "Falta configurar la URL de Supabase." },
+        { status: 500 }
+      );
+    }
+
+    const allowedOrigin = new URL(supabaseUrl).origin;
+    const extensions: Record<string, string> = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    };
+
+    const images = await Promise.all(
+      (urls as string[]).map(async (value, index) => {
+        let url: URL;
+
+        try {
+          url = new URL(value);
+        } catch {
+          throw new Error("Una URL de referencia no es válida.");
+        }
+
+        if (
+          url.protocol !== "https:" ||
+          url.origin !== allowedOrigin ||
+          !url.pathname.startsWith(
+            "/storage/v1/object/sign/identity-references/"
+          )
+        ) {
+          throw new Error("Una referencia no pertenece al almacenamiento permitido.");
+        }
+
+        const response = await fetch(url, { cache: "no-store" });
+
+        if (!response.ok) {
+          throw new Error("No se pudo descargar una imagen de referencia.");
+        }
+
+        const contentType = response.headers
+          .get("content-type")
+          ?.split(";")[0]
+          .trim()
+          .toLowerCase();
+
+        if (!contentType || !extensions[contentType]) {
+          throw new Error("Formato de imagen no compatible.");
+        }
+
+        const contentLength = Number(
+          response.headers.get("content-length")
+        );
+
+        if (
+          Number.isFinite(contentLength) &&
+          contentLength > 10 * 1024 * 1024
+        ) {
+          throw new Error("Cada imagen debe pesar como máximo 10 MB.");
+        }
+
+        const buffer = await response.arrayBuffer();
+
+        if (buffer.byteLength > 10 * 1024 * 1024) {
+          throw new Error("Cada imagen debe pesar como máximo 10 MB.");
+        }
+
+        return toFile(
+          new Uint8Array(buffer),
+          `identity-reference-${index + 1}.${extensions[contentType]}`,
+          { type: contentType }
+        );
+      })
+    );
+
+    const result = await openai.responses.create({
+      model: "gpt-4.1-mini",
+      instructions:
+        "Analiza las fotografías como referencias visuales de una misma persona adulta. Devuelve una ficha en español basada solo en rasgos visibles. Describe con precisión y neutralidad. No inventes detalles que no se distingan. Si hay diferencias de iluminación, ángulo o peinado, prioriza los rasgos consistentes. No afirmes que puedes verificar una identidad biométrica.",
+      input: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "input_text",
+              text:
+                "Genera la ficha visual reutilizable con estos campos: " +
+                "face (forma y estructura facial), " +
+                "hairEyes (cabello, ojos y cejas), " +
+                "physique (solo proporciones visibles, sin inferir medidas), " +
+                "distinctiveFeatures (rasgos distintivos claramente visibles), " +
+                "identityLock (instrucciones breves para conservar los rasgos al cambiar la escena).",
+            },
+            ...images.map((image) => ({
+              type: "input_image" as const,
+              image_url: `data:${image.type};base64,${Buffer.from(
+                image.name
+              ).toString("base64")}`,
+            })),
+          ],
+        },
+      ],
+      text: {
+        format: {
+          type: "json_schema",
+          name: "visual_identity",
+          strict: true,
+          schema: fieldsSchema,
+        },
+      },
+    });
+
+    const output = result.output_text;
+
+    if (!output) {
+      return NextResponse.json(
+        { error: "El análisis no devolvió una ficha." },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({ visualDna: JSON.parse(output) });
+  } catch (error: unknown) {
+    console.error("Error analizando identidad:", error);
+
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "No se pudo analizar la identidad.",
+      },
+      { status: 500 }
+    );
+  }
+}
