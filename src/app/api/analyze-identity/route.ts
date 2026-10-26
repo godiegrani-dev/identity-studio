@@ -146,8 +146,9 @@ export async function POST(request: Request) {
                 "identityLock (instrucciones breves para conservar los rasgos al cambiar la escena).",
             },
             ...images.map((image) => ({
-              type: "input_image" as const,
-              image_url: image.dataUrl,
+            type: "input_image" as const,
+            image_url: image.dataUrl,
+            detail: "high" as const,
             })),
           ],
         },
