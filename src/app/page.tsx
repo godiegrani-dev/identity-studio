@@ -93,6 +93,14 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [analyzingIdentity, setAnalyzingIdentity] = useState(false);
+  const [analyzedVisualDna, setAnalyzedVisualDna] = useState<null | {
+  face: string;
+  hairEyes: string;
+  physique: string;
+  distinctiveFeatures: string;
+  identityLock: string;
+}>(null);
   
 async function saveWardrobe() {
   if (!supabase || !userId) {
