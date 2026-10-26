@@ -1,5 +1,5 @@
 
-import OpenAI, { toFile } from "openai";
+import OpenAI from "openai";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -121,11 +121,9 @@ export async function POST(request: Request) {
           throw new Error("Cada imagen debe pesar como máximo 10 MB.");
         }
 
-        return toFile(
-          new Uint8Array(buffer),
-          `identity-reference-${index + 1}.${extensions[contentType]}`,
-          { type: contentType }
-        );
+        return {
+        dataUrl: `data:${contentType};base64,${Buffer.from(buffer).toString("base64")}`,
+        };
       })
     );
 
@@ -149,9 +147,7 @@ export async function POST(request: Request) {
             },
             ...images.map((image) => ({
               type: "input_image" as const,
-              image_url: `data:${image.type};base64,${Buffer.from(
-                image.name
-              ).toString("base64")}`,
+              image_url: image.dataUrl,
             })),
           ],
         },
@@ -175,17 +171,21 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ visualDna: JSON.parse(output) });
   } catch (error: unknown) {
     console.error("Error analizando identidad:", error);
 
+    if (error instanceof OpenAI.APIError) {
+      return NextResponse.json(
+        {
+          error: "La IA no pudo completar el análisis.",
+          requestId: error.requestID,
+        },
+        { status: 502 }
+      );
+    }
+
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "No se pudo analizar la identidad.",
-      },
+      { error: "No se pudo analizar la identidad. Revisa las referencias e inténtalo de nuevo." },
       { status: 500 }
     );
   }
