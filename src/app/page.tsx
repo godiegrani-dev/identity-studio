@@ -63,6 +63,16 @@ export default function Home() {
   const [generatedImage, setGeneratedImage] = useState("");
   const [showLargeImage, setShowLargeImage] = useState(false);
   const [sheetView, setSheetView] = useState("face-front");
+  const sheetViews = [
+  { id: "face-front", label: "1. Rostro frontal", prompt: "close-up frontal del rostro, mirada directa y expresión neutra" },
+  { id: "face-left-three-quarter", label: "2. Rostro tres cuartos izquierdo", prompt: "primer plano del rostro en ángulo tres cuartos hacia la izquierda" },
+  { id: "face-right-three-quarter", label: "3. Rostro tres cuartos derecho", prompt: "primer plano del rostro en ángulo tres cuartos hacia la derecha" },
+  { id: "face-left-profile", label: "4. Perfil izquierdo", prompt: "perfil izquierdo del rostro, nariz y mandíbula claramente visibles" },
+  { id: "face-right-profile", label: "5. Perfil derecho", prompt: "perfil derecho del rostro, nariz y mandíbula claramente visibles" },
+  { id: "body-front", label: "6. Cuerpo frontal", prompt: "vista frontal de cuerpo entero, postura neutral y brazos ligeramente separados" },
+  { id: "body-side", label: "7. Cuerpo lateral", prompt: "vista lateral de cuerpo entero, postura natural y neutral" },
+  { id: "body-back", label: "8. Cuerpo posterior", prompt: "vista posterior de cuerpo entero, postura neutral" },
+  ];
   const [sheetImage, setSheetImage] = useState("");
   const [sheetImages, setSheetImages] = useState<
   { view: string; image: string }[]
