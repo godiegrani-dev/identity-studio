@@ -290,6 +290,64 @@ function generateCombinedPrompt() {
     setMessage("Prompt combinado generado.");
   }
 
+async function analyzeIdentity() {
+  if (savedImages.length === 0) {
+    setMessage("Esta identidad no tiene fotografías de referencia cargadas.");
+    return;
+  }
+
+  setAnalyzingIdentity(true);
+  setMessage("");
+
+  try {
+    const response = await fetch("/api/analyze-identity", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        referenceImages: savedImages.slice(0, 3).map((image) => image.url),
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "No se pudo analizar la identidad.");
+    }
+
+    const visualDna = data.visualDna;
+
+    if (
+      !visualDna ||
+      typeof visualDna.face !== "string" ||
+      typeof visualDna.hairEyes !== "string" ||
+      typeof visualDna.physique !== "string" ||
+      typeof visualDna.distinctiveFeatures !== "string" ||
+      typeof visualDna.identityLock !== "string"
+    ) {
+      throw new Error("La respuesta de la IA no contiene todos los campos esperados.");
+    }
+
+    setAnalyzedVisualDna(visualDna);
+    setEditFace(visualDna.face);
+    setEditHairEyes(visualDna.hairEyes);
+    setEditPhysique(visualDna.physique);
+    setEditDistinctiveFeatures(visualDna.distinctiveFeatures);
+    setEditIdentityLock(visualDna.identityLock);
+
+    setMessage("Ficha visual generada. Revisa los campos antes de guardar.");
+  } catch (error) {
+    setMessage(
+      error instanceof Error
+        ? error.message
+        : "No se pudo analizar la identidad."
+    );
+  } finally {
+    setAnalyzingIdentity(false);
+  }
+}
+  
   async function generateImage() {
     if (!combinedPrompt.trim()) {
       setImageError("Primero genera un prompt combinado.");
@@ -1304,6 +1362,24 @@ async function deleteIdentity() {
   Describe los rasgos que deben mantenerse estables al cambiar de escena.
 </p>
 
+<button
+  type="button"
+  className="button"
+  disabled={analyzingIdentity || loadingImages || savedImages.length === 0}
+  onClick={analyzeIdentity}
+>
+  {analyzingIdentity
+    ? "Analizando referencias..."
+    : "Analizar referencias"}
+</button>
+
+{analyzedVisualDna && (
+  <p className="description">
+    Revisa los rasgos detectados en los campos siguientes. Para conservarlos,
+    pulsa después el botón de guardar cambios de la identidad.
+  </p>
+)} 
+    
 <label htmlFor="dna-face">Rostro e identidad</label>
 <textarea
   id="dna-face"
