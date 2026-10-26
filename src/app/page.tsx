@@ -1588,6 +1588,108 @@ async function deleteIdentity() {
 </button>
 
           <h3>Fotografías de referencia</h3>
+
+
+<div className="master-prompt-section">
+  <h3>Ficha visual</h3>
+  <p className="description">
+    Genera ocho tomas de referencia de esta identidad. Revisa cada imagen
+    antes de aprobarla; las imágenes aprobadas aún no se guardan en Supabase.
+  </p>
+
+  <label htmlFor="sheet-view">Toma que deseas generar</label>
+  <select
+    id="sheet-view"
+    value={sheetView}
+    onChange={(event) => setSheetView(event.target.value)}
+    disabled={sheetGenerating}
+  >
+    {sheetViews.map((view) => (
+      <option key={view.id} value={view.id}>
+        {view.label}
+      </option>
+    ))}
+  </select>
+
+  <button
+    type="button"
+    className="button"
+    onClick={generateSheetImage}
+    disabled={sheetGenerating || loadingImages || savedImages.length === 0}
+  >
+    {sheetGenerating ? "Generando toma..." : "Generar toma"}
+  </button>
+
+  {sheetError && (
+    <p className="description">{sheetError}</p>
+  )}
+
+  {sheetImage && (
+    <div className="generated-image-result">
+      <img
+        src={sheetImage}
+        alt="Toma pendiente de aprobación para la ficha visual"
+        style={{ display: "block", width: "100%", maxWidth: "320px", borderRadius: "12px", marginTop: "16px" }}
+      />
+
+      <p className="description">
+        Revisa el rostro, el cabello y las proporciones antes de aprobar esta toma.
+      </p>
+
+      <button
+        type="button"
+        className="button"
+        onClick={() => {
+          setSheetImages((current) => [
+            ...current.filter((item) => item.view !== sheetView),
+            { view: sheetView, image: sheetImage },
+          ]);
+          setSheetImage("");
+          setSheetError("");
+        }}
+      >
+        Aprobar toma
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setSheetImage("");
+          setSheetError("");
+        }}
+      >
+        Descartar
+      </button>
+
+      <button
+        type="button"
+        onClick={generateSheetImage}
+        disabled={sheetGenerating}
+      >
+        Regenerar
+      </button>
+    </div>
+  )}
+
+  <p className="description">
+    Tomas aprobadas en esta sesión: {sheetImages.length} de 8.
+  </p>
+
+  {sheetImages.length > 0 && (
+    <div className="generated-image-result">
+      {sheetImages.map((item) => (
+        <div key={item.view}>
+          <p>{sheetViews.find((view) => view.id === item.view)?.label}</p>
+          <img
+            src={item.image}
+            alt={`Toma aprobada: ${item.view}`}
+            style={{ width: "140px", maxWidth: "100%", borderRadius: "8px" }}
+          />
+        </div>
+      ))}
+    </div>
+  )}
+</div>
           
 <div className="master-prompt-section">
   <h3>Prompt maestro</h3>
