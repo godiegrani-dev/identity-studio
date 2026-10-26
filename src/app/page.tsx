@@ -450,6 +450,96 @@ async function generateSheetImage() {
     setSheetGenerating(false);
   }
 }
+
+
+async function approveSheetImage() {
+  if (!supabase || !userId || !selectedIdentity || !sheetImage) {
+    setSheetError("No se puede guardar la toma en este momento.");
+    return;
+  }
+
+  const view = sheetViews.find((item) => item.id === sheetView);
+
+  if (!view) {
+    setSheetError("Selecciona una toma válida.");
+    return;
+  }
+
+  setSheetGenerating(true);
+  setSheetError("");
+
+  try {
+    const response = await fetch(sheetImage);
+
+    if (!response.ok) {
+      throw new Error("No se pudo preparar la imagen aprobada.");
+    }
+
+    const blob = await response.blob();
+
+    if (blob.type !== "image/jpeg" || blob.size > 10 * 1024 * 1024) {
+      throw new Error("La imagen debe ser JPEG y pesar como máximo 10 MB.");
+    }
+
+    const path = `${userId}/${selectedIdentity.id}/visual-sheet/${view.id}-${crypto.randomUUID()}.jpg`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("identity-references")
+      .upload(path, blob, {
+        contentType: "image/jpeg",
+        upsert: false,
+      });
+
+    if (uploadError) throw uploadError;
+
+    const currentSheet = selectedIdentity.profile_json?.visualSheet ?? {};
+    const updatedSheet = {
+      ...currentSheet,
+      [view.id]: path,
+    };
+
+    const updatedProfile = {
+      ...selectedIdentity.profile_json,
+      visualSheet: updatedSheet,
+    };
+
+    const { data, error } = await supabase
+      .from("identities")
+      .update({ profile_json: updatedProfile })
+      .eq("id", selectedIdentity.id)
+      .select("id, name, profile_json, created_at")
+      .single();
+
+    if (error) {
+      await supabase.storage.from("identity-references").remove([path]);
+      throw error;
+    }
+
+    setSelectedIdentity(data as Identity);
+    setIdentities((previous) =>
+      previous.map((identity) =>
+        identity.id === data.id ? (data as Identity) : identity
+      )
+    );
+
+    setSheetImages((current) => [
+      ...current.filter((item) => item.view !== view.id),
+      { view: view.id, image: sheetImage },
+    ]);
+
+    setSheetImage("");
+    setSheetError("");
+    setMessage("Toma aprobada y guardada correctamente.");
+  } catch (error) {
+    setSheetError(
+      error instanceof Error
+        ? error.message
+        : "No se pudo guardar la toma aprobada."
+    );
+  } finally {
+    setSheetGenerating(false);
+  }
+}
   
   async function generateImage() {
     if (!combinedPrompt.trim()) {
@@ -1639,14 +1729,7 @@ async function deleteIdentity() {
       <button
         type="button"
         className="button"
-        onClick={() => {
-          setSheetImages((current) => [
-            ...current.filter((item) => item.view !== sheetView),
-            { view: sheetView, image: sheetImage },
-          ]);
-          setSheetImage("");
-          setSheetError("");
-        }}
+      onClick={approveSheetImage}
       >
         Aprobar toma
       </button>
