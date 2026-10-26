@@ -16,6 +16,7 @@ type Profile = {
     distinctiveFeatures?: string;
     identityLock?: string;
   };
+  visualSheet?: Record<string, string>;
 };
 
 type Identity = {
