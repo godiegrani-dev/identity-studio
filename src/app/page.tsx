@@ -78,6 +78,9 @@ export default function Home() {
   const [sheetImages, setSheetImages] = useState<
   { view: string; image: string }[]
   >([]);
+  const [savedSheetImages, setSavedSheetImages] = useState<
+  { view: string; image: string }[]
+  >([]);
   const [sheetGenerating, setSheetGenerating] = useState(false);
   const [sheetError, setSheetError] = useState("");
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
