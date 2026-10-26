@@ -62,6 +62,13 @@ export default function Home() {
   const [combinedPrompt, setCombinedPrompt] = useState("");
   const [generatedImage, setGeneratedImage] = useState("");
   const [showLargeImage, setShowLargeImage] = useState(false);
+  const [sheetView, setSheetView] = useState("face-front");
+  const [sheetImage, setSheetImage] = useState("");
+  const [sheetImages, setSheetImages] = useState<
+  { view: string; image: string }[]
+  >([]);
+  const [sheetGenerating, setSheetGenerating] = useState(false);
+  const [sheetError, setSheetError] = useState("");
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [imageError, setImageError] = useState("");
   const [poses, setPoses] = useState<LibraryItem[]>([]);
