@@ -364,6 +364,92 @@ async function analyzeIdentity() {
     setAnalyzingIdentity(false);
   }
 }
+
+
+async function generateSheetImage() {
+  if (!selectedIdentity) {
+    setSheetError("Selecciona primero una identidad.");
+    return;
+  }
+
+  const view = sheetViews.find((item) => item.id === sheetView);
+
+  if (!view) {
+    setSheetError("Selecciona una toma válida.");
+    return;
+  }
+
+  if (savedImages.length === 0) {
+    setSheetError("Esta identidad no tiene referencias cargadas.");
+    return;
+  }
+
+  setSheetGenerating(true);
+  setSheetError("");
+  setSheetImage("");
+
+  try {
+    const visualDna = selectedIdentity.profile_json?.visualDna;
+
+    const identityDescription = [
+      visualDna?.face && `Rostro: ${visualDna.face}`,
+      visualDna?.hairEyes && `Cabello y ojos: ${visualDna.hairEyes}`,
+      visualDna?.physique && `Constitución: ${visualDna.physique}`,
+      visualDna?.distinctiveFeatures &&
+        `Rasgos distintivos: ${visualDna.distinctiveFeatures}`,
+      visualDna?.identityLock &&
+        `Conservación de identidad: ${visualDna.identityLock}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const prompt = [
+      "Create one photorealistic character identity reference photograph.",
+      "Use the supplied original reference photos as the primary visual source.",
+      "Preserve the same adult person's recognizable facial features, hair, eye color, skin tone and visible body proportions.",
+      "Do not invent a different person or combine multiple identities.",
+      "Neutral studio lighting, plain light gray background, realistic anatomy, no text, no collage, no watermark.",
+      `Requested view: ${view.prompt}.`,
+      identityDescription
+        ? `Additional visual identity description:\n${identityDescription}`
+        : "",
+      view.id.startsWith("body-")
+        ? "Full body visible from head to feet, wearing simple opaque fitted neutral clothing."
+        : "Head and face clearly visible, shoulders included, no extreme perspective.",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    const response = await fetch("/api/generate-image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt,
+        referenceImages: savedImages.slice(0, 4).map((image) => image.url),
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "No se pudo generar la toma.");
+    }
+
+    if (typeof data.image !== "string" || !data.image.startsWith("data:image/")) {
+      throw new Error("La respuesta no contiene una imagen válida.");
+    }
+
+    setSheetImage(data.image);
+  } catch (error) {
+    setSheetError(
+      error instanceof Error
+        ? error.message
+        : "No se pudo generar la toma."
+    );
+  } finally {
+    setSheetGenerating(false);
+  }
+}
   
   async function generateImage() {
     if (!combinedPrompt.trim()) {
