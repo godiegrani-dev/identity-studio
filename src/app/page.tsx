@@ -742,6 +742,81 @@ async function loadSavedSheetImages() {
   );
 }
 
+
+async function deleteSavedSheetImage(view: string) {
+  if (!supabase || !selectedIdentity || !userId) {
+    setMessage("No se puede eliminar la toma en este momento.");
+    return;
+  }
+
+  const confirmed = window.confirm(
+    "¿Seguro que quieres eliminar esta toma de la ficha visual? Esta acción no se puede deshacer."
+  );
+
+  if (!confirmed) return;
+
+  const currentSheet = selectedIdentity.profile_json?.visualSheet ?? {};
+  const path = currentSheet[view];
+
+  if (!path) {
+    setMessage("No se encontró la ruta de esta toma guardada.");
+    return;
+  }
+
+  setMessage("");
+
+  try {
+
+    const updatedSheet = { ...currentSheet };
+    delete updatedSheet[view];
+
+    const updatedProfile = {
+      ...selectedIdentity.profile_json,
+      visualSheet: updatedSheet,
+    };
+
+    const { data, error } = await supabase
+      .from("identities")
+      .update({ profile_json: updatedProfile })
+      .eq("id", selectedIdentity.id)
+      .select("id, name, profile_json, created_at")
+      .single();
+
+    if (error) throw error;
+    const { error: removeError } = await supabase.storage
+  .from("identity-references")
+  .remove([path]);
+
+if (removeError) {
+  console.error("No se pudo borrar el archivo de la ficha visual:", removeError);
+}
+
+    setSelectedIdentity(data as Identity);
+
+    setIdentities((previous) =>
+      previous.map((identity) =>
+        identity.id === data.id ? (data as Identity) : identity
+      )
+    );
+
+    setSavedSheetImages((previous) =>
+      previous.filter((item) => item.view !== view)
+    );
+
+    setSheetImages((previous) =>
+      previous.filter((item) => item.view !== view)
+    );
+
+    setMessage("Toma eliminada correctamente.");
+  } catch (error) {
+    setMessage(
+      error instanceof Error
+        ? error.message
+        : "No se pudo eliminar la toma."
+    );
+  }
+}
+
   function addReferences(files: FileList | null) {
     if (!files) return;
 
@@ -1819,31 +1894,72 @@ async function deleteIdentity() {
     Tomas aprobadas que se recuperaron del almacenamiento privado.
   </p>
 
-  {savedSheetImages.length === 0 ? (
-    <p className="description">
-      Todavía no se han cargado tomas guardadas para esta identidad.
-    </p>
-  ) : (
-    <div className="generated-image-result">
-      {savedSheetImages.map((item) => (
-        <div key={item.view}>
-          <p>
-            {sheetViews.find((view) => view.id === item.view)?.label ??
-              item.view}
-          </p>
-          <img
-            src={item.image}
-            alt={`Ficha visual guardada: ${item.view}`}
-            style={{
-              width: "140px",
-              maxWidth: "100%",
-              borderRadius: "8px",
-            }}
-          />
-        </div>
-      ))}
-    </div>
-  )}
+  
+{savedSheetImages.length === 0 ? (
+  <p className="description">
+    Todavía no se han cargado tomas guardadas para esta identidad.
+  </p>
+) : (
+  <div
+    style={{
+      display: "grid",
+      gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+      gap: "12px",
+      alignItems: "start",
+    }}
+  >
+    {savedSheetImages.map((item) => (
+  <div
+    key={item.view}
+    style={{
+      minWidth: 0,
+      position: "relative",
+    }}
+  >
+    <button
+      type="button"
+      onClick={() => deleteSavedSheetImage(item.view)}
+      title="Eliminar esta toma"
+      aria-label={`Eliminar toma ${item.view}`}
+      style={{
+        position: "absolute",
+        top: "6px",
+        right: "6px",
+        zIndex: 1,
+        width: "28px",
+        height: "28px",
+        borderRadius: "50%",
+        border: "none",
+        background: "#b42318",
+        color: "#ffffff",
+        fontSize: "18px",
+        fontWeight: "bold",
+        cursor: "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      ×
+    </button>
+        <p style={{ fontSize: "12px" }}>
+          {sheetViews.find((view) => view.id === item.view)?.label ??
+            item.view}
+        </p>
+        <img
+          src={item.image}
+          alt={`Ficha visual guardada: ${item.view}`}
+          style={{
+            display: "block",
+            width: "100%",
+            maxWidth: "180px",
+            borderRadius: "8px",
+          }}
+        />
+      </div>
+    ))}
+  </div>
+)}
 </div>
 
 
