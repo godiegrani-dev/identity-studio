@@ -1908,46 +1908,70 @@ async function deleteIdentity() {
       alignItems: "start",
     }}
   >
-    {savedSheetImages.map((item) => (
-  <div
-    key={item.view}
-    style={{
-      minWidth: 0,
-      position: "relative",
-    }}
-  >
-    <button
-      type="button"
-      onClick={() => deleteSavedSheetImage(item.view)}
-      title="Eliminar esta toma"
-      aria-label={`Eliminar toma ${item.view}`}
+
+  
+{savedSheetImages.map((item) => (
+  <div key={item.view} style={{ minWidth: 0 }}>
+    <p style={{ fontSize: "12px" }}>
+      {sheetViews.find((view) => view.id === item.view)?.label ??
+        item.view}
+    </p>
+
+    <div
       style={{
-        position: "absolute",
-        top: "6px",
-        right: "6px",
-        zIndex: 1,
-        width: "28px",
-        height: "28px",
-        borderRadius: "50%",
-        border: "none",
-        background: "#b42318",
-        color: "#ffffff",
-        fontSize: "18px",
-        fontWeight: "bold",
-        cursor: "pointer",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
+        position: "relative",
+        width: "100%",
+        maxWidth: "180px",
       }}
     >
-      ×
-    </button>
-        <p style={{ fontSize: "12px" }}>
+      <img
+        src={item.image}
+        alt={`Ficha visual guardada: ${item.view}`}
+        style={{
+          display: "block",
+          width: "100%",
+          borderRadius: "8px",
+        }}
+      />
+
+      <button
+        type="button"
+        onClick={() => deleteSavedSheetImage(item.view)}
+        title="Eliminar esta toma"
+        aria-label={`Eliminar toma ${item.view}`}
+        style={{
+          position: "absolute",
+          top: "6px",
+          right: "6px",
+          zIndex: 1,
+          width: "28px",
+          height: "28px",
+          borderRadius: "50%",
+          border: "none",
+          background: "#b42318",
+          color: "#ffffff",
+          fontSize: "18px",
+          fontWeight: "bold",
+          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        ×
+      </button>
+    </div>
+  </div>
+))}
+
+
+<p style={{ fontSize: "12px" }}>
           {sheetViews.find((view) => view.id === item.view)?.label ??
             item.view}
         </p>
+        <div style={{ position: "relative", width: "100%", maxWidth: "180px" }}>
         <img
-          src={item.image}
+        src={item.image}
           alt={`Ficha visual guardada: ${item.view}`}
           style={{
             display: "block",
@@ -1955,8 +1979,9 @@ async function deleteIdentity() {
             maxWidth: "180px",
             borderRadius: "8px",
           }}
-        />
-      </div>
+          />
+        </div>
+        </div>
     ))}
   </div>
 )}
