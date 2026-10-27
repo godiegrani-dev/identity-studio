@@ -1933,7 +1933,6 @@ async function deleteIdentity() {
           borderRadius: "8px",
         }}
       />
-
       <button
         type="button"
         onClick={() => deleteSavedSheetImage(item.view)}
@@ -1963,30 +1962,8 @@ async function deleteIdentity() {
     </div>
   </div>
 ))}
-
-
-<p style={{ fontSize: "12px" }}>
-          {sheetViews.find((view) => view.id === item.view)?.label ??
-            item.view}
-        </p>
-        <div style={{ position: "relative", width: "100%", maxWidth: "180px" }}>
-        <img
-        src={item.image}
-          alt={`Ficha visual guardada: ${item.view}`}
-          style={{
-            display: "block",
-            width: "100%",
-            maxWidth: "180px",
-            borderRadius: "8px",
-          }}
-          />
-        </div>
-        </div>
-    ))}
-  </div>
-)}
 </div>
-
+)}
 
 <div className="master-prompt-section">
   <h3>Lámina general de identidad</h3>
