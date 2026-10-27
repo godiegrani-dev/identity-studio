@@ -1846,6 +1846,87 @@ async function deleteIdentity() {
   )}
 </div>
 
+
+<div className="master-prompt-section">
+  <h3>Lámina general de identidad</h3>
+  <p className="description">
+    Reúne las ocho tomas aprobadas en una cuadrícula para consultar y descargar
+    la ficha visual de esta identidad.
+  </p>
+
+  {(() => {
+    const requiredViews = [
+      "face-front",
+      "face-left-three-quarter",
+      "face-right-three-quarter",
+      "face-left-profile",
+      "face-right-profile",
+      "body-front",
+      "body-side",
+      "body-back",
+    ];
+
+    const complete = requiredViews.every((view) =>
+      savedSheetImages.some((item) => item.view === view)
+    );
+
+    if (!complete) {
+      return (
+        <p className="description">
+          La lámina estará disponible cuando estén guardadas las ocho tomas
+          requeridas.
+        </p>
+      );
+    }
+
+    return (
+      <>
+        <div
+          id="identity-sheet"
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+            gap: "12px",
+            padding: "16px",
+            background: "#f4f1eb",
+            borderRadius: "12px",
+          }}
+        >
+          {requiredViews.map((view) => {
+            const item = savedSheetImages.find(
+              (saved) => saved.view === view
+            );
+
+            return (
+              <div key={view} style={{ minWidth: 0 }}>
+                <img
+                  src={item!.image}
+                  alt={view}
+                  style={{
+                    width: "100%",
+                    height: "auto",
+                    display: "block",
+                    borderRadius: "6px",
+                  }}
+                />
+                <p style={{ fontSize: "12px", textAlign: "center" }}>
+                  {sheetViews.find((entry) => entry.id === view)?.label ??
+                    view}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="description">
+          La cuadrícula muestra las imágenes originales aprobadas, sin volver
+          a generarlas ni modificar el ADN visual.
+        </p>
+      </>
+    );
+  })()}
+</div>
+          
 <div className="master-prompt-section">
   <h3>Prompt maestro</h3>
   <p className="description">
