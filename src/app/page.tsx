@@ -72,6 +72,17 @@ export default function Home() {
   const [selectedIdentityId, setSelectedIdentityId] = useState("");
   const [combinedPrompt, setCombinedPrompt] = useState("");
   const [generatedImage, setGeneratedImage] = useState("");
+  const [generationHistory, setGenerationHistory] = useState<
+  {
+    id: string;
+    image: string;
+    prompt: string;
+    createdAt: string;
+  }[]
+  >([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [savingGeneration, setSavingGeneration] = useState(false);
+
   const [showLargeImage, setShowLargeImage] = useState(false);
   const [sheetView, setSheetView] = useState("face-front");
   const sheetViews = [
@@ -776,8 +787,97 @@ async function approveSheetImage() {
         throw new Error(data.error || "No se pudo generar la imagen.");
       }
 
-      setGeneratedImage(data.image);
-      setMessage("Imagen generada correctamente.");
+      
+setGeneratedImage(data.image);
+setSavingGeneration(true);
+
+try {
+  const imageResponse = await fetch(data.image);
+
+  if (!imageResponse.ok) {
+    throw new Error("No se pudo preparar la imagen para guardarla.");
+  }
+
+  const imageBlob = await imageResponse.blob();
+
+  if (
+    !["image/jpeg", "image/png", "image/webp"].includes(imageBlob.type) ||
+    imageBlob.size > 10 * 1024 * 1024
+  ) {
+    throw new Error("La imagen debe ser JPEG, PNG o WebP y pesar como máximo 10 MB.");
+  }
+
+  if (!supabase || !userId) {
+    throw new Error("Inicia sesión para guardar la imagen.");
+  }
+
+  const extensionByType: Record<string, string> = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+  };
+
+  const path =
+    `${userId}/generations/${crypto.randomUUID()}.${extensionByType[imageBlob.type]}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from("identity-references")
+    .upload(path, imageBlob, {
+      contentType: imageBlob.type,
+      upsert: false,
+    });
+
+  if (uploadError) throw uploadError;
+
+  const { data: saved, error: insertError } = await supabase
+    .from("generations")
+    .insert({
+      owner_id: userId,
+      identity_id: selectedIdentityId || null,
+      image_path: path,
+      prompt: combinedPrompt,
+    })
+    .select("id, prompt, created_at")
+    .single();
+
+  if (insertError) {
+    await supabase.storage.from("identity-references").remove([path]);
+    throw insertError;
+  }
+
+  const { data: signedImage, error: signedError } = await supabase.storage
+    .from("identity-references")
+    .createSignedUrl(path, 60 * 60);
+
+  if (signedError || !signedImage?.signedUrl) {
+    throw new Error("La imagen se guardó, pero no se pudo crear su vista previa.");
+  }
+
+  setGeneratedImage(signedImage.signedUrl);
+
+  setGenerationHistory((current) => [
+    {
+      id: saved.id,
+      image: signedImage.signedUrl,
+      prompt: saved.prompt,
+      createdAt: saved.created_at,
+    },
+    ...current,
+  ]);
+
+  setMessage("Imagen generada y guardada en el historial.");
+} catch (saveError) {
+  setMessage(
+    `La imagen se generó, pero no se pudo completar su guardado: ${
+      saveError instanceof Error
+        ? saveError.message
+        : "Error desconocido."
+    }`
+  );
+} finally {
+  setSavingGeneration(false);
+}
+
     } catch (error) {
       setImageError(
         error instanceof Error
@@ -911,6 +1011,13 @@ if (wardrobesResult.error || posesResult.error || environmentsResult.error) {
     };
   }, [selectedIdentity]);
 
+useEffect(() => {
+  if (userId) {
+    void loadGenerationHistory();
+  } else {
+    setGenerationHistory([]);
+  }
+}, [userId]);
   
 async function loadSavedSheetImages() {
   if (!supabase || !selectedIdentity) {
@@ -944,6 +1051,61 @@ async function loadSavedSheetImages() {
   );
 }
 
+
+async function loadGenerationHistory() {
+  if (!supabase || !userId) {
+    setGenerationHistory([]);
+    return;
+  }
+
+  setLoadingHistory(true);
+
+  try {
+    const { data: rows, error } = await supabase
+      .from("generations")
+      .select("id, image_path, prompt, created_at")
+      .eq("owner_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    const results = await Promise.all(
+      (rows ?? []).map(async (item) => {
+        const { data, error } = await supabase!
+          .storage
+          .from("identity-references")
+          .createSignedUrl(item.image_path, 60 * 60);
+
+        if (error || !data?.signedUrl) return null;
+
+        return {
+          id: item.id,
+          image: data.signedUrl,
+          prompt: item.prompt,
+          createdAt: item.created_at,
+        };
+      })
+    );
+
+    setGenerationHistory(
+      results.filter(
+        (
+          item
+        ): item is {
+          id: string;
+          image: string;
+          prompt: string;
+          createdAt: string;
+        } => item !== null
+      )
+    );
+  } catch (error) {
+    console.error("Error cargando el historial:", error);
+    setMessage("No se pudo cargar el historial de imágenes.");
+  } finally {
+    setLoadingHistory(false);
+  }
+}
 
 async function deleteSavedSheetImage(view: string) {
   if (!supabase || !selectedIdentity || !userId) {
