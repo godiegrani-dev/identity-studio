@@ -270,6 +270,63 @@ async function savePose() {
   setMessage("Pose guardada correctamente.");
 }
 
+
+async function analyzePose() {
+  if (!poseImage) {
+    setPoseAnalysisError("Primero selecciona una imagen de referencia de la pose.");
+    return;
+  }
+
+  setAnalyzingPose(true);
+  setPoseAnalysisError("");
+  setMessage("");
+
+  try {
+    if (poseImage.size > 7 * 1024 * 1024) {
+      throw new Error("La imagen debe pesar menos de 7 MB.");
+    }
+
+    const imageDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          resolve(reader.result);
+        } else {
+          reject(new Error("No se pudo leer la imagen."));
+        }
+      };
+
+      reader.onerror = () => reject(new Error("Error al leer la imagen."));
+      reader.readAsDataURL(poseImage);
+    });
+
+    const response = await fetch("/api/analyze-pose", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: imageDataUrl }),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "No se pudo analizar la pose.");
+    }
+
+    setPoseName(result.pose.name ?? "");
+    setPoseDescription(result.pose.description ?? "");
+    setMessage("Análisis de pose terminado. Revisa la descripción antes de guardar.");
+  } catch (error: unknown) {
+    setPoseAnalysisError(
+      error instanceof Error
+        ? error.message
+        : "No se pudo analizar la pose."
+    );
+  } finally {
+    setAnalyzingPose(false);
+  }
+}
+
 async function saveEnvironment() {
   if (!supabase || !userId) {
     setMessage("Inicia sesión para guardar el ambiente.");
@@ -1577,6 +1634,31 @@ const downloadIdentitySheet = async () => {
             void savePose();
           }}
         >
+        
+<label htmlFor="pose-image">Imagen de referencia de la pose</label>
+<input
+  id="pose-image"
+  type="file"
+  accept="image/jpeg,image/png,image/webp"
+  onChange={(event) => {
+    const file = event.currentTarget.files?.[0] ?? null;
+    setPoseImage(file);
+    setPoseAnalysisError("");
+  }}
+/>
+
+<button
+  type="button"
+  onClick={analyzePose}
+  disabled={!poseImage || analyzingPose}
+>
+  {analyzingPose ? "Analizando pose..." : "Analizar pose"}
+</button>
+
+{poseAnalysisError && (
+  <p className="description">{poseAnalysisError}</p>
+)}
+
           <label htmlFor="pose-name">Nombre de la pose</label>
           <input
             id="pose-name"
