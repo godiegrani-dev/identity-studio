@@ -1908,6 +1908,13 @@ async function deleteIdentity() {
       }}
     >
       {savedSheetImages.map((item) => (
+      {[...savedSheetImages]
+  .sort(
+    (a, b) =>
+      sheetViews.findIndex((view) => view.id === a.view) -
+      sheetViews.findIndex((view) => view.id === b.view)
+  )
+  .map((item) => (
         <div key={item.view} style={{ minWidth: 0 }}>
           <p style={{ fontSize: "12px" }}>
             {sheetViews.find((view) => view.id === item.view)?.label ??
