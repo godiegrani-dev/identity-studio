@@ -73,7 +73,7 @@ export async function POST(request: Request) {
                 "Describe la posición del cuerpo, orientación respecto a la cámara, " +
                 "cabeza y mirada, hombros, brazos, manos, cadera, piernas, pies, " +
                 "expresión facial visible y acción. Indica qué lado del cuerpo se ve " +
-                cuando pueda distinguirse. No inventes posiciones ocultas. " +
+                "cuando pueda distinguirse. No inventes posiciones ocultas. " +
                 "No describas el vestuario ni el entorno, salvo si son necesarios " +
                 "para entender claramente la pose.",
             },
