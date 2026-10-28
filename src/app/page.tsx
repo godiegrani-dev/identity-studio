@@ -52,6 +52,11 @@ export default function Home() {
   const [wardrobes, setWardrobes] = useState<LibraryItem[]>([]);  
   const [wardrobeName, setWardrobeName] = useState("");
   const [wardrobeDescription, setWardrobeDescription] = useState("");
+  
+  const [wardrobeImage, setWardrobeImage] = useState<File | null>(null);
+  const [analyzingWardrobe, setAnalyzingWardrobe] = useState(false);
+  const [wardrobeAnalysisError, setWardrobeAnalysisError] = useState("");
+  
   const [poseName, setPoseName] = useState("");
   const [poseDescription, setPoseDescription] = useState("");
   const [environmentName, setEnvironmentName] = useState("");
