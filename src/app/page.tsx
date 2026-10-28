@@ -1907,13 +1907,6 @@ async function deleteIdentity() {
         alignItems: "start",
       }}
     >
-      {[...savedSheetImages]
-  .sort(
-    (a, b) =>
-      sheetViews.findIndex((view) => view.id === a.view) -
-      sheetViews.findIndex((view) => view.id === b.view)
-  )
-  .map((item) => (
       {savedSheetImages.map((item) => (
         <div key={item.view} style={{ minWidth: 0 }}>
           <p style={{ fontSize: "12px" }}>
