@@ -1,0 +1,123 @@
+
+import OpenAI from "openai";
+import { NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const openai = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY,
+});
+
+const poseSchema = {
+  type: "object",
+  properties: {
+    name: { type: "string" },
+    description: { type: "string" },
+  },
+  required: ["name", "description"],
+  additionalProperties: false,
+};
+
+export async function POST(request: Request) {
+  try {
+    if (!process.env.OPENAI_API_KEY) {
+      return NextResponse.json(
+        { error: "Falta configurar OPENAI_API_KEY." },
+        { status: 500 }
+      );
+    }
+
+    const body = await request.json();
+    const imageDataUrl: unknown = body.image;
+
+    if (
+      typeof imageDataUrl !== "string" ||
+      !/^data:image\/(jpeg|png|webp);base64,/i.test(imageDataUrl)
+    ) {
+      return NextResponse.json(
+        { error: "Envía una imagen JPG, PNG o WebP válida." },
+        { status: 400 }
+      );
+    }
+
+    const base64 = imageDataUrl.split(",")[1];
+
+    if (!base64 || base64.length > 10 * 1024 * 1024) {
+      return NextResponse.json(
+        { error: "La imagen es demasiado grande." },
+        { status: 413 }
+      );
+    }
+
+    const result = await openai.responses.create({
+      model: "gpt-4.1-mini",
+      instructions:
+        "Eres un analista de pose y dirección corporal para fotografía editorial. " +
+        "Describe únicamente elementos visibles en la imagen. Responde en español. " +
+        "No inventes articulaciones ocultas ni detalles que no puedan distinguirse. " +
+        "Prioriza la orientación del torso y la cabeza, distribución del peso, " +
+        "posición de brazos, manos, piernas y pies, postura de la espalda, " +
+        "dirección de la mirada, expresión facial visible y acción. " +
+        "Distingue entre observación visible e interpretación. No identifiques " +
+        "a la persona ni deduzcas su personalidad, salud o estado psicológico.",
+      input: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "input_text",
+              text:
+                "Analiza la pose de esta fotografía. Devuelve un nombre breve " +
+                "y una descripción reutilizable en un prompt fotográfico. " +
+                "Describe la posición del cuerpo, orientación respecto a la cámara, " +
+                "cabeza y mirada, hombros, brazos, manos, cadera, piernas, pies, " +
+                "expresión facial visible y acción. Indica qué lado del cuerpo se ve " +
+                cuando pueda distinguirse. No inventes posiciones ocultas. " +
+                "No describas el vestuario ni el entorno, salvo si son necesarios " +
+                "para entender claramente la pose.",
+            },
+            {
+              type: "input_image",
+              image_url: imageDataUrl,
+              detail: "high",
+            },
+          ],
+        },
+      ],
+      text: {
+        format: {
+          type: "json_schema",
+          name: "pose_analysis",
+          strict: true,
+          schema: poseSchema,
+        },
+      },
+    });
+
+    if (!result.output_text) {
+      return NextResponse.json(
+        { error: "El análisis no devolvió una descripción." },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({
+      pose: JSON.parse(result.output_text),
+    });
+  } catch (error: unknown) {
+    console.error("Error analizando pose:", error);
+
+    if (error instanceof OpenAI.APIError) {
+      return NextResponse.json(
+        { error: "La IA no pudo completar el análisis." },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json(
+      { error: "No se pudo analizar la pose. Inténtalo de nuevo." },
+      { status: 500 }
+    );
+  }
+}
