@@ -308,6 +308,69 @@ async function saveEnvironment() {
   setMessage("Ambiente guardado correctamente.");
 }
 
+
+async function analyzeEnvironment() {
+  if (!environmentImage) {
+    setEnvironmentAnalysisError(
+      "Primero selecciona una imagen del entorno."
+    );
+    return;
+  }
+
+  setAnalyzingEnvironment(true);
+  setEnvironmentAnalysisError("");
+  setMessage("");
+
+  try {
+    if (environmentImage.size > 7 * 1024 * 1024) {
+      throw new Error("La imagen debe pesar menos de 7 MB.");
+    }
+
+    const imageDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          resolve(reader.result);
+        } else {
+          reject(new Error("No se pudo leer la imagen."));
+        }
+      };
+
+      reader.onerror = () => reject(new Error("Error al leer la imagen."));
+      reader.readAsDataURL(environmentImage);
+    });
+
+    const response = await fetch("/api/analyze-environment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: imageDataUrl }),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || "No se pudo analizar el entorno."
+      );
+    }
+
+    setEnvironmentName(result.environment.name ?? "");
+    setEnvironmentDescription(result.environment.description ?? "");
+    setMessage(
+      "Análisis del entorno terminado. Revisa la descripción antes de guardar."
+    );
+  } catch (error: unknown) {
+    setEnvironmentAnalysisError(
+      error instanceof Error
+        ? error.message
+        : "No se pudo analizar el entorno."
+    );
+  } finally {
+    setAnalyzingEnvironment(false);
+  }
+}
+
 function generateCombinedPrompt() {
   const identity = identities.find(
     (item) => item.id === selectedIdentityId
@@ -1560,6 +1623,33 @@ const downloadIdentitySheet = async () => {
             void saveEnvironment();
           }}
         >
+        
+<label htmlFor="environment-image">Imagen de referencia del entorno</label>
+<input
+  id="environment-image"
+  type="file"
+  accept="image/jpeg,image/png,image/webp"
+  onChange={(event) => {
+    const file = event.currentTarget.files?.[0] ?? null;
+    setEnvironmentImage(file);
+    setEnvironmentAnalysisError("");
+  }}
+/>
+
+<button
+  type="button"
+  onClick={analyzeEnvironment}
+  disabled={!environmentImage || analyzingEnvironment}
+>
+  {analyzingEnvironment
+    ? "Analizando entorno..."
+    : "Analizar entorno"}
+</button>
+
+{environmentAnalysisError && (
+  <p className="description">{environmentAnalysisError}</p>
+)}
+
           <label htmlFor="environment-name">Nombre del ambiente</label>
           <input
             id="environment-name"
