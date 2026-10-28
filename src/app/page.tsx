@@ -430,16 +430,20 @@ async function analyzeEnvironment() {
   }
 }
 
+
 function generateCombinedPrompt() {
   const identity = identities.find(
     (item) => item.id === selectedIdentityId
   );
+
   const wardrobe = wardrobes.find(
     (item) => item.id === selectedWardrobeId
   );
+
   const pose = poses.find(
     (item) => item.id === selectedPoseId
   );
+
   const environment = environments.find(
     (item) => item.id === selectedEnvironmentId
   );
@@ -449,54 +453,65 @@ function generateCombinedPrompt() {
     return;
   }
 
+  const visualDna = identity.profile_json?.visualDna;
+
   const sections = [
-    "MASTER IDENTITY LOCK — SCENE COMBINATION",
+    "MASTER IDENTITY LOCK — HIGH-FIDELITY SCENE GENERATION",
     "",
-    "IDENTITY",
-    `Preserve the exact visual identity of ${identity.name}.`,
-    "Keep the established facial features, hair, eyes, physique, and distinctive traits unchanged.",
-    identity.profile_json?.visualDna?.face
-      ? `Face: ${identity.profile_json.visualDna.face}`
+    "1. ABSOLUTE IDENTITY PRIORITY",
+    `Subject identity: ${identity.name}.`,
+    "Preserve the established identity consistently across the entire image.",
+    "Do not redesign, beautify, reinterpret, or replace the subject's facial or bodily characteristics.",
+    "Maintain natural facial geometry, eye shape and spacing, nose structure, lip shape, jawline, hairline, distinctive marks, and natural asymmetry wherever visible in the references.",
+    "Maintain established body proportions and natural anatomy. Clothing, pose, perspective, lighting, and environment must adapt to the subject rather than redefine the subject.",
+    visualDna?.face
+      ? `FACE IDENTITY: ${visualDna.face}`
       : "",
-    identity.profile_json?.visualDna?.hairEyes
-      ? `Hair and eyes: ${identity.profile_json.visualDna.hairEyes}`
+    visualDna?.hairEyes
+      ? `HAIR AND EYES: ${visualDna.hairEyes}`
       : "",
-    identity.profile_json?.visualDna?.physique
-      ? `Physique: ${identity.profile_json.visualDna.physique}`
+    visualDna?.physique
+      ? `BODY PROPORTIONS: ${visualDna.physique}`
       : "",
-    identity.profile_json?.visualDna?.distinctiveFeatures
-      ? `Distinctive features: ${identity.profile_json.visualDna.distinctiveFeatures}`
+    visualDna?.distinctiveFeatures
+      ? `DISTINCTIVE FEATURES: ${visualDna.distinctiveFeatures}`
       : "",
-    identity.profile_json?.visualDna?.identityLock
-      ? `Identity preservation rules: ${identity.profile_json.visualDna.identityLock}`
+    visualDna?.identityLock
+      ? `ADDITIONAL IDENTITY CONSTRAINTS: ${visualDna.identityLock}`
       : "",
     "",
-    "WARDROBE",
+    "2. WARDROBE AND FOOTWEAR",
     wardrobe
-      ? `${wardrobe.name}: ${wardrobe.description || "Use the saved wardrobe description."}`
-      : "Choose wardrobe appropriate to the scene.",
+      ? `Apply the saved outfit "${wardrobe.name}". ${wardrobe.description || "Use the saved wardrobe as the clothing reference."}`
+      : "Choose wardrobe and footwear appropriate to the requested scene.",
+    "Preserve the described garments, colors, materials, construction, layering, footwear, and visible accessories. Clothing must conform naturally to the subject's anatomy.",
     "",
-    "POSE AND EXPRESSION",
+    "3. POSE, EXPRESSION AND ACTION",
     pose
-      ? `${pose.name}: ${pose.description || "Use the saved pose description."}`
-      : "Choose a natural editorial pose and expression.",
+      ? `Reproduce the saved pose "${pose.name}". ${pose.description || "Use the saved pose as the reference."}`
+      : "Use a natural, physically plausible editorial pose and appropriate expression.",
+    "Respect the described body orientation, head direction, gaze, shoulder alignment, arm and hand positions, weight distribution, leg placement, and visible action. Avoid replacing the requested pose with a generic frontal standing pose.",
     "",
-    "ENVIRONMENT",
+    "4. ENVIRONMENT AND LIGHTING",
     environment
-      ? `${environment.name}: ${environment.description || "Use the saved environment description."}`
-      : "Choose an environment appropriate to the scene.",
+      ? `Recreate the saved environment "${environment.name}". ${environment.description || "Use the saved environment as the scene reference."}`
+      : "Choose a coherent environment appropriate to the scene.",
+    "Preserve the described architecture, decor, materials, color palette, lighting direction, shadow behavior, depth, and atmosphere. Ensure that the subject is naturally integrated into the scene.",
     "",
-    "IDENTITY RULE",
-    "Changing wardrobe, pose, or environment must never redefine the person's identity.",
+    "5. PHYSICAL AND PHOTOGRAPHIC COHERENCE",
+    "Professional photorealistic fashion editorial photography.",
+    "Anatomically coherent body, realistic hands and feet, physically plausible balance and joint articulation, natural skin texture, realistic fabric folds, consistent perspective, and physically coherent lighting and shadows.",
+    "Use realistic photographic depth, detailed textures, natural color reproduction, and a coherent camera perspective.",
+    "Avoid artificial skin, plastic textures, distorted anatomy, duplicated limbs, inconsistent shadows, and unwanted changes to identity.",
     "",
-    "QUALITY",
-    "Photorealistic, anatomically coherent, detailed textures, natural proportions, professional editorial lighting."
+    "6. FINAL PRIORITY RULE",
+    "Identity fidelity takes priority over styling and scene interpretation. The selected wardrobe, pose, and environment must work together without changing the established identity.",
+    "Generate one coherent image that combines all selected components."
   ];
 
   setCombinedPrompt(sections.filter(Boolean).join("\n"));
-
-    setMessage("Prompt combinado generado.");
-  }
+  setMessage("Prompt maestro combinado generado correctamente.");
+}
 
 async function analyzeIdentity() {
   if (savedImages.length === 0) {
