@@ -59,7 +59,9 @@ export default function Home() {
   const [environmentImage, setEnvironmentImage] = useState<File | null>(null);
   const [analyzingEnvironment, setAnalyzingEnvironment] = useState(false);
   const [environmentAnalysisError, setEnvironmentAnalysisError] = useState("");
-  
+  const [poseImage, setPoseImage] = useState<File | null>(null);
+  const [analyzingPose, setAnalyzingPose] = useState(false);
+  const [poseAnalysisError, setPoseAnalysisError] = useState("");
   const [poseName, setPoseName] = useState("");
   const [poseDescription, setPoseDescription] = useState("");
   const [environmentName, setEnvironmentName] = useState("");
