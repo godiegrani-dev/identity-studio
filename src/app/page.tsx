@@ -167,6 +167,63 @@ async function saveWardrobe() {
   setWardrobeDescription("");
   setMessage("Vestuario guardado correctamente.");
 }
+  
+
+async function analyzeWardrobe() {
+  if (!wardrobeImage) {
+    setWardrobeAnalysisError("Primero selecciona una imagen de vestuario.");
+    return;
+  }
+
+  setAnalyzingWardrobe(true);
+  setWardrobeAnalysisError("");
+  setMessage("");
+
+  try {
+    if (wardrobeImage.size > 7 * 1024 * 1024) {
+      throw new Error("La imagen debe pesar menos de 7 MB.");
+    }
+
+    const imageDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          resolve(reader.result);
+        } else {
+          reject(new Error("No se pudo leer la imagen."));
+        }
+      };
+
+      reader.onerror = () => reject(new Error("Error al leer la imagen."));
+      reader.readAsDataURL(wardrobeImage);
+    });
+
+    const response = await fetch("/api/analyze-wardrobe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: imageDataUrl }),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "No se pudo analizar el vestuario.");
+    }
+
+    setWardrobeName(result.wardrobe.name ?? "");
+    setWardrobeDescription(result.wardrobe.description ?? "");
+    setMessage("Análisis terminado. Revisa la descripción antes de guardar.");
+  } catch (error: unknown) {
+    setWardrobeAnalysisError(
+      error instanceof Error
+        ? error.message
+        : "No se pudo analizar el vestuario."
+    );
+  } finally {
+    setAnalyzingWardrobe(false);
+  }
+}
 
 async function savePose() {
   if (!supabase || !userId) {
@@ -1379,6 +1436,31 @@ const downloadIdentitySheet = async () => {
             void saveWardrobe();
           }}
         >
+        
+<label htmlFor="wardrobe-image">Imagen de referencia del vestuario</label>
+<input
+  id="wardrobe-image"
+  type="file"
+  accept="image/jpeg,image/png,image/webp"
+  onChange={(event) => {
+    const file = event.currentTarget.files?.[0] ?? null;
+    setWardrobeImage(file);
+    setWardrobeAnalysisError("");
+  }}
+/>
+
+<button
+  type="button"
+  onClick={analyzeWardrobe}
+  disabled={!wardrobeImage || analyzingWardrobe}
+>
+  {analyzingWardrobe ? "Analizando vestuario..." : "Analizar vestuario"}
+</button>
+
+{wardrobeAnalysisError && (
+  <p className="description">{wardrobeAnalysisError}</p>
+  )}
+
           <label htmlFor="wardrobe-name">Nombre del vestuario</label>
           <input
             id="wardrobe-name"
