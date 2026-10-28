@@ -877,7 +877,7 @@ function generateMasterPrompt(identity: Identity) {
     "",
     "SCENE CONFIGURATION",
     "",
-    "WARDRОBE AND FOOTWEAR",
+    "WARDR?BE AND FOOTWEAR",
     sceneWardrobe.trim() || "Choose wardrobe and footwear appropriate to the scene.",
     "",
     "POSE, EXPRESSION AND ACTION",
@@ -1233,7 +1233,7 @@ async function deleteIdentity() {
   return (
     <main className="studio">
       <header className="topbar">
-        <div className="brand-mark">✳</div>
+        <div className="brand-mark">?</div>
         <div>
           <h1>IDENTITY STUDIO</h1>
           <p>Tu espacio creativo privado</p>
@@ -1574,7 +1574,7 @@ async function deleteIdentity() {
             className="detail-back"
             onClick={() => setSelectedIdentity(null)}
           >
-            ← Volver a mis identidades
+            ? Volver a mis identidades
           </button>
 
           <p className="eyebrow">FICHA DE IDENTIDAD</p>
@@ -1907,7 +1907,6 @@ async function deleteIdentity() {
         alignItems: "start",
       }}
     >
-      {savedSheetImages.map((item) => (
       {[...savedSheetImages]
   .sort(
     (a, b) =>
@@ -1915,6 +1914,7 @@ async function deleteIdentity() {
       sheetViews.findIndex((view) => view.id === b.view)
   )
   .map((item) => (
+      {savedSheetImages.map((item) => (
         <div key={item.view} style={{ minWidth: 0 }}>
           <p style={{ fontSize: "12px" }}>
             {sheetViews.find((view) => view.id === item.view)?.label ??
@@ -2290,7 +2290,7 @@ async function deleteIdentity() {
                         {new Date(identity.created_at).toLocaleDateString("es-MX")}
                       </span>
                     </span>
-                    <span aria-hidden="true">→</span>
+                    <span aria-hidden="true">?</span>
                   </button>
                 ))}
               </div>
