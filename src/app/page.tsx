@@ -1230,6 +1230,129 @@ async function deleteIdentity() {
     router.replace("/login");
   }
 
+
+const downloadIdentitySheet = async () => {
+  const requiredViews = [
+    "face-front",
+    "face-left-three-quarter",
+    "face-right-three-quarter",
+    "face-left-profile",
+    "face-right-profile",
+    "body-front",
+    "body-side",
+    "body-back",
+  ];
+
+  const orderedItems = requiredViews.map((view) =>
+    savedSheetImages.find((item) => item.view === view)
+  );
+
+  if (orderedItems.some((item) => !item)) {
+    setMessage("Necesitas guardar las ocho tomas antes de descargar la lámina.");
+    return;
+  }
+
+  try {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+
+    if (!ctx) {
+      throw new Error("No se pudo crear el lienzo.");
+    }
+
+    canvas.width = 1600;
+    canvas.height = 1070;
+
+    ctx.fillStyle = "#f4f1eb";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#25221f";
+    ctx.font = "bold 34px Arial";
+    ctx.fillText("FICHA VISUAL DE IDENTIDAD", 40, 48);
+
+    ctx.fillStyle = "#706961";
+    ctx.font = "18px Arial";
+    ctx.fillText("8 vistas de referencia aprobadas", 40, 80);
+
+    const margin = 40;
+    const gap = 20;
+    const cardWidth = 365;
+    const cardHeight = 440;
+    const imageWidth = 341;
+    const imageHeight = 360;
+    const startY = 110;
+
+    for (let i = 0; i < requiredViews.length; i++) {
+      const item = orderedItems[i]!;
+
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(
+          new Error("No se pudo cargar una de las imágenes.")
+        );
+        img.src = item.image;
+      });
+
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      const x = margin + col * (cardWidth + gap);
+      const y = startY + row * (cardHeight + 20);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(x, y, cardWidth, cardHeight);
+
+      const scale = Math.min(
+        imageWidth / img.width,
+        imageHeight / img.height
+      );
+
+      const drawWidth = img.width * scale;
+      const drawHeight = img.height * scale;
+      const drawX = x + 12 + (imageWidth - drawWidth) / 2;
+      const drawY = y + 12 + (imageHeight - drawHeight) / 2;
+
+      ctx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
+
+      const label =
+        sheetViews.find((view) => view.id === requiredViews[i])?.label ??
+        requiredViews[i];
+
+      ctx.fillStyle = "#25221f";
+      ctx.font = "16px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText(label, x + cardWidth / 2, y + 410);
+      ctx.textAlign = "left";
+    }
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((result) => {
+        if (result) {
+          resolve(result);
+        } else {
+          reject(new Error("No se pudo crear el archivo PNG."));
+        }
+      }, "image/png");
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ficha-visual-identidad.png";
+    link.click();
+
+    URL.revokeObjectURL(url);
+    setMessage("Ficha visual descargada correctamente.");
+  } catch (error) {
+    console.error("Error al descargar la ficha visual:", error);
+    setMessage(
+      "No se pudo exportar la lámina. Comprueba la carga y los permisos de las imágenes."
+    );
+  }
+};
+
   return (
     <main className="studio">
       <header className="topbar">
@@ -2045,7 +2168,14 @@ async function deleteIdentity() {
         <p className="description">
           La cuadrícula muestra las imágenes originales aprobadas, sin volver
           a generarlas ni modificar el ADN visual.
-        </p>
+        </p>       
+<button
+  type="button"
+  className="button"
+  onClick={downloadIdentitySheet}
+>
+  Descargar ficha PNG
+</button>
       </>
     );
   })()}
