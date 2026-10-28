@@ -1894,76 +1894,75 @@ async function deleteIdentity() {
     Tomas aprobadas que se recuperaron del almacenamiento privado.
   </p>
 
-  
-{savedSheetImages.length === 0 ? (
-  <p className="description">
-    Todavía no se han cargado tomas guardadas para esta identidad.
-  </p>
-) : (
-  <div
-    style={{
-      display: "grid",
-      gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-      gap: "12px",
-      alignItems: "start",
-    }}
-  >
-
-  
-{savedSheetImages.map((item) => (
-  <div key={item.view} style={{ minWidth: 0 }}>
-    <p style={{ fontSize: "12px" }}>
-      {sheetViews.find((view) => view.id === item.view)?.label ??
-        item.view}
+  {savedSheetImages.length === 0 ? (
+    <p className="description">
+      Todavía no se han cargado tomas guardadas para esta identidad.
     </p>
-
+  ) : (
     <div
       style={{
-        position: "relative",
-        width: "100%",
-        maxWidth: "180px",
+        display: "grid",
+        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+        gap: "12px",
+        alignItems: "start",
       }}
     >
-      <img
-        src={item.image}
-        alt={`Ficha visual guardada: ${item.view}`}
-        style={{
-          display: "block",
-          width: "100%",
-          borderRadius: "8px",
-        }}
-      />
-      <button
-        type="button"
-        onClick={() => deleteSavedSheetImage(item.view)}
-        title="Eliminar esta toma"
-        aria-label={`Eliminar toma ${item.view}`}
-        style={{
-          position: "absolute",
-          top: "6px",
-          right: "6px",
-          zIndex: 1,
-          width: "28px",
-          height: "28px",
-          borderRadius: "50%",
-          border: "none",
-          background: "#b42318",
-          color: "#ffffff",
-          fontSize: "18px",
-          fontWeight: "bold",
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        ×
-      </button>
+      {savedSheetImages.map((item) => (
+        <div key={item.view} style={{ minWidth: 0 }}>
+          <p style={{ fontSize: "12px" }}>
+            {sheetViews.find((view) => view.id === item.view)?.label ??
+              item.view}
+          </p>
+
+          <div
+            style={{
+              position: "relative",
+              width: "100%",
+              maxWidth: "180px",
+            }}
+          >
+            <img
+              src={item.image}
+              alt={`Ficha visual guardada: ${item.view}`}
+              style={{
+                display: "block",
+                width: "100%",
+                borderRadius: "8px",
+              }}
+            />
+
+            <button
+              type="button"
+              onClick={() => deleteSavedSheetImage(item.view)}
+              title="Eliminar esta toma"
+              aria-label={`Eliminar toma ${item.view}`}
+              style={{
+                position: "absolute",
+                top: "6px",
+                right: "6px",
+                zIndex: 1,
+                width: "28px",
+                height: "28px",
+                borderRadius: "50%",
+                border: "none",
+                background: "#b42318",
+                color: "#ffffff",
+                fontSize: "18px",
+                fontWeight: "bold",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      ))}
     </div>
-  </div>
-))}
+  )}
 </div>
-)}
 
 <div className="master-prompt-section">
   <h3>Lámina general de identidad</h3>
