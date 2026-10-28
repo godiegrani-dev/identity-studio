@@ -72,7 +72,7 @@ export async function POST(request: Request) {
                 "fotografía. Incluye prendas principales, corte y silueta, colores, " +
                 "texturas aparentes, calzado y accesorios visibles. No describas " +
                 "el rostro, la identidad, la pose ni el entorno, salvo cuando " +
-                un detalle sea necesario para describir cómo se lleva una prenda.",
+                "un detalle sea necesario para describir cómo se lleva una prenda.",
             },
             {
               type: "input_image",
