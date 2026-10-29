@@ -71,6 +71,10 @@ export default function Home() {
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState("");
   const [selectedIdentityId, setSelectedIdentityId] = useState("");
   const [showIdentityGallery, setShowIdentityGallery] = useState(false);
+  const [expandedGeneration, setExpandedGeneration] = useState<{
+  image: string;
+  prompt: string;
+  } | null>(null);
   const [combinedPrompt, setCombinedPrompt] = useState("");
   const [generatedImage, setGeneratedImage] = useState("");
   const [generationHistory, setGenerationHistory] = useState<
@@ -2178,34 +2182,95 @@ const downloadIdentitySheet = async () => {
                
     />
 
-    {showLargeImage && (
-      <div
+   
+{showLargeImage && (
+  <div
+    onClick={() => setShowLargeImage(false)}
+    style={{
+      position: "fixed",
+      inset: 0,
+      zIndex: 9999,
+      background: "rgba(0, 0, 0, 0.92)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "20px",
+      cursor: "zoom-out",
+    }}
+  >
+    <div
+      onClick={(event) => event.stopPropagation()}
+      style={{
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        maxWidth: "95vw",
+        maxHeight: "95vh",
+      }}
+    >
+      <button
+        type="button"
         onClick={() => setShowLargeImage(false)}
+        aria-label="Cerrar imagen"
         style={{
-          position: "fixed",
-          inset: 0,
-          zIndex: 9999,
-          background: "rgba(0, 0, 0, 0.85)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "20px",
-          cursor: "zoom-out",
+          position: "absolute",
+          top: "10px",
+          right: "10px",
+          zIndex: 2,
+          width: "36px",
+          height: "36px",
+          border: "none",
+          borderRadius: "50%",
+          background: "#b42318",
+          color: "#ffffff",
+          fontSize: "24px",
+          cursor: "pointer",
         }}
       >
-        <img
-          src={generatedImage}
-          alt="Imagen generada ampliada"
-          style={{
-            maxWidth: "95vw",
-            maxHeight: "90vh",
-            objectFit: "contain",
-            borderRadius: "12px",
-          }}
-        />
-      </div>
-    )}
+        ×
+      </button>
 
+      <img
+        src={generatedImage}
+        alt="Imagen generada ampliada"
+        style={{
+          display: "block",
+          maxWidth: "95vw",
+          maxHeight: "85vh",
+          objectFit: "contain",
+          borderRadius: "12px",
+        }}
+      />
+
+      <button
+        type="button"
+        onClick={() => {
+          const item = generationHistory.find(
+            (entry) => entry.image === generatedImage
+          );
+
+          if (item) {
+            void downloadGeneration(item);
+          }
+        }}
+        style={{
+          marginTop: "12px",
+          padding: "10px 18px",
+          border: "none",
+          borderRadius: "8px",
+          background: "#ffffff",
+          color: "#222222",
+          fontSize: "14px",
+          fontWeight: "bold",
+          cursor: "pointer",
+        }}
+      >
+        ⬇ Descargar imagen
+      </button>
+    </div>
+  </div>
+)}
   
 <div className="master-prompt-section">
   <h3>Historial de imágenes generadas</h3>
