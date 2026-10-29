@@ -2967,11 +2967,32 @@ const downloadIdentitySheet = async () => {
       </button>
     </div>
 
+
     <p className="description">
       {new Date(item.createdAt).toLocaleString("es-MX")}
     </p>
 
+    <a
+      href={item.image}
+      download={`identity-studio-${selectedIdentity.name.replace(/[^a-z0-9-_]/gi, "-")}-${item.id}.jpg`}
+      target="_blank"
+      rel="noreferrer"
+      style={{
+        display: "inline-block",
+        margin: "4px 0 10px",
+        padding: "6px 10px",
+        borderRadius: "6px",
+        background: "#292820",
+        color: "#ffffff",
+        fontSize: "12px",
+        textDecoration: "none",
+      }}
+    >
+      ⬇ Descargar
+    </a>
+
     <details>
+
       <summary>Ver prompt</summary>
       <p
         style={{
