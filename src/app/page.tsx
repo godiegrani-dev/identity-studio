@@ -1109,6 +1109,36 @@ async function loadGenerationHistory() {
 }
 
 
+async function downloadGeneration(item: {
+  id: string;
+  image: string;
+  prompt: string;
+  createdAt: string;
+}) {
+  try {
+    const response = await fetch(item.image);
+
+    if (!response.ok) {
+      throw new Error("No se pudo recuperar la imagen.");
+    }
+
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `identity-studio-${item.id}.jpg`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    URL.revokeObjectURL(objectUrl);
+  } catch (error) {
+    console.error("Error descargando imagen:", error);
+    setMessage("No se pudo descargar la imagen. Inténtalo de nuevo.");
+  }
+}
+
 async function deleteGeneration(item: {
   id: string;
   image: string;
@@ -2972,24 +3002,22 @@ const downloadIdentitySheet = async () => {
       {new Date(item.createdAt).toLocaleString("es-MX")}
     </p>
 
-    <a
-      href={item.image}
-      download={`identity-studio-${selectedIdentity.name.replace(/[^a-z0-9-_]/gi, "-")}-${item.id}.jpg`}
-      target="_blank"
-      rel="noreferrer"
-      style={{
-        display: "inline-block",
-        margin: "4px 0 10px",
-        padding: "6px 10px",
-        borderRadius: "6px",
-        background: "#292820",
-        color: "#ffffff",
-        fontSize: "12px",
-        textDecoration: "none",
-      }}
-    >
-      ⬇ Descargar
-    </a>
+<button
+  type="button"
+  onClick={() => void downloadGeneration(item)}
+  style={{
+    margin: "4px 0 10px",
+    padding: "6px 10px",
+    border: "none",
+    borderRadius: "6px",
+    background: "#292820",
+    color: "#ffffff",
+    fontSize: "12px",
+    cursor: "pointer",
+  }}
+>
+  ⬇ Descargar
+</button>
 
     <details>
 
