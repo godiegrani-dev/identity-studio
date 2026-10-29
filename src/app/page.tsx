@@ -2110,6 +2110,68 @@ const downloadIdentitySheet = async () => {
       </div>
     )}
 
+  
+<div className="master-prompt-section">
+  <h3>Historial de imágenes generadas</h3>
+  <p className="description">
+    Imágenes guardadas en tu biblioteca privada, disponibles después de recargar.
+  </p>
+
+  {loadingHistory ? (
+    <p className="description">Cargando historial...</p>
+  ) : generationHistory.length === 0 ? (
+    <p className="description">
+      Todavía no hay imágenes guardadas en el historial.
+    </p>
+  ) : (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+        gap: "16px",
+      }}
+    >
+      {generationHistory.map((item) => (
+        <div
+          key={item.id}
+          style={{
+            minWidth: 0,
+            padding: "12px",
+            border: "1px solid #ddd",
+            borderRadius: "10px",
+          }}
+        >
+          <img
+            src={item.image}
+            alt="Imagen generada guardada"
+            onClick={() => {
+              setGeneratedImage(item.image);
+              setShowLargeImage(true);
+            }}
+            style={{
+              width: "100%",
+              display: "block",
+              borderRadius: "8px",
+              cursor: "pointer",
+            }}
+          />
+
+          <p className="description">
+            {new Date(item.createdAt).toLocaleString("es-MX")}
+          </p>
+
+          <details>
+            <summary>Ver prompt</summary>
+            <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {item.prompt}
+            </p>
+          </details>
+        </div>
+      ))}
+    </div>
+  )}
+</div>
+
     <button
       type="button"
       onClick={() => {
