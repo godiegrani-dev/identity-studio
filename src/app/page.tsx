@@ -1108,6 +1108,71 @@ async function loadGenerationHistory() {
   }
 }
 
+
+async function deleteGeneration(item: {
+  id: string;
+  image: string;
+  prompt: string;
+  createdAt: string;
+}) {
+  if (!supabase || !userId || !selectedIdentity) {
+    setMessage("No se puede eliminar la imagen en este momento.");
+    return;
+  }
+
+  const confirmed = window.confirm(
+    "¿Quieres eliminar esta imagen de forma permanente? Esta acción no se puede deshacer."
+  );
+
+  if (!confirmed) return;
+
+  try {
+    const { data: row, error: readError } = await supabase
+      .from("generations")
+      .select("id, image_path")
+      .eq("id", item.id)
+      .eq("owner_id", userId)
+      .eq("identity_id", selectedIdentity.id)
+      .single();
+
+    if (readError) throw readError;
+    if (!row) throw new Error("No se encontró la generación.");
+
+    const { error: deleteError } = await supabase
+      .from("generations")
+      .delete()
+      .eq("id", item.id)
+      .eq("owner_id", userId)
+      .eq("identity_id", selectedIdentity.id);
+
+    if (deleteError) throw deleteError;
+
+    const { error: storageError } = await supabase.storage
+      .from("identity-references")
+      .remove([row.image_path]);
+
+    setGenerationHistory((current) =>
+      current.filter((generation) => generation.id !== item.id)
+    );
+
+    if (storageError) {
+      setMessage(
+        "Registro eliminado, pero no se pudo borrar el archivo: " +
+          storageError.message
+      );
+      return;
+    }
+
+    setMessage("Imagen eliminada correctamente.");
+  } catch (error) {
+    setMessage(
+      error instanceof Error
+        ? error.message
+        : "No se pudo eliminar la imagen."
+    );
+  }
+}
+
 async function deleteSavedSheetImage(view: string) {
   if (!supabase || !selectedIdentity || !userId) {
     setMessage("No se puede eliminar la toma en este momento.");
@@ -2841,33 +2906,86 @@ const downloadIdentitySheet = async () => {
                     gap: "12px",
                   }}
                 >
-                  {generationHistory.map((item) => (
-                    <div key={item.id} style={{ minWidth: 0 }}>
-                      <img
-                        src={item.image}
-                        alt={`Generación de ${selectedIdentity.name}`}
-                        onClick={() => {
-                          setGeneratedImage(item.image);
-                          setShowLargeImage(true);
-                        }}
-                        style={{
-                          display: "block",
-                          width: "100%",
-                          borderRadius: "8px",
-                          cursor: "pointer",
-                        }}
-                      />
-                      <p className="description">
-                        {new Date(item.createdAt).toLocaleString("es-MX")}
-                      </p>
-                      <details>
-                        <summary>Ver prompt</summary>
-                        <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                          {item.prompt}
-                        </p>
-                      </details>
-                    </div>
-                  ))}
+                
+{generationHistory.map((item) => (
+  <div
+    key={item.id}
+    style={{
+      minWidth: 0,
+      maxWidth: "180px",
+    }}
+  >
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+      }}
+    >
+      <img
+        src={item.image}
+        alt={`Generación de ${selectedIdentity.name}`}
+        onClick={() => {
+          setGeneratedImage(item.image);
+          setShowLargeImage(true);
+        }}
+        style={{
+          display: "block",
+          width: "100%",
+          aspectRatio: "3 / 4",
+          objectFit: "cover",
+          borderRadius: "8px",
+          cursor: "pointer",
+        }}
+      />
+
+      <button
+        type="button"
+        aria-label="Eliminar generación"
+        title="Eliminar imagen"
+        onClick={() => void deleteGeneration(item)}
+        style={{
+          position: "absolute",
+          top: "5px",
+          right: "5px",
+          width: "26px",
+          height: "26px",
+          padding: 0,
+          border: "none",
+          borderRadius: "50%",
+          background: "#b42318",
+          color: "#ffffff",
+          fontSize: "19px",
+          fontWeight: "bold",
+          lineHeight: 1,
+          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        ×
+      </button>
+    </div>
+
+    <p className="description">
+      {new Date(item.createdAt).toLocaleString("es-MX")}
+    </p>
+
+    <details>
+      <summary>Ver prompt</summary>
+      <p
+        style={{
+          whiteSpace: "pre-wrap",
+          overflowWrap: "anywhere",
+          fontSize: "12px",
+        }}
+      >
+        {item.prompt}
+      </p>
+    </details>
+  </div>
+))}
+
                 </div>
               )}
             </div>
