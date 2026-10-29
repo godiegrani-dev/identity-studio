@@ -2253,16 +2253,6 @@ const downloadIdentitySheet = async () => {
   >
     Editar identidad
   </button>
-
-  <button
-    type="button"
-    onClick={() => {
-      setShowIdentityGallery(true);
-      void loadGenerationHistory();
-    }}
-  >
-    🖼️ Ver galería
-  </button>
 </div>
 
 {editing && (
@@ -2832,7 +2822,7 @@ const downloadIdentitySheet = async () => {
               }
             }}
           >
-            {showIdentityGallery ? "Ocultar galería" : "Ver galería"}
+            {showIdentityGallery ? "Ocultar galería" : "🖼️ Ver galería"}
           </button>
 
           {showIdentityGallery && (
