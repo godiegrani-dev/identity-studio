@@ -70,6 +70,7 @@ export default function Home() {
   const [selectedPoseId, setSelectedPoseId] = useState("");
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState("");
   const [selectedIdentityId, setSelectedIdentityId] = useState("");
+  const [showIdentityGallery, setShowIdentityGallery] = useState(false);
   const [combinedPrompt, setCombinedPrompt] = useState("");
   const [generatedImage, setGeneratedImage] = useState("");
   const [generationHistory, setGenerationHistory] = useState<
@@ -1051,9 +1052,8 @@ async function loadSavedSheetImages() {
   );
 }
 
-
 async function loadGenerationHistory() {
-  if (!supabase || !userId) {
+  if (!supabase || !userId || !selectedIdentity) {
     setGenerationHistory([]);
     return;
   }
@@ -1065,6 +1065,7 @@ async function loadGenerationHistory() {
       .from("generations")
       .select("id, image_path, prompt, created_at")
       .eq("owner_id", userId)
+      .eq("identity_id", selectedIdentity?.id ?? "")
       .order("created_at", { ascending: false });
 
     if (error) throw error;
@@ -2220,7 +2221,8 @@ const downloadIdentitySheet = async () => {
               {selectedIdentity.profile_json?.pose ?? "No especificada"}
             </p>
           </div>
-          <div className="identity-actions">
+
+<div className="identity-actions">
   <button
     type="button"
     onClick={() => {
@@ -2231,21 +2233,35 @@ const downloadIdentitySheet = async () => {
       setEditPose(
         selectedIdentity.profile_json?.pose ?? "De pie, desenfadada"
       );
-    setEditFace(selectedIdentity.profile_json?.visualDna?.face ?? "");
-    setEditHairEyes(selectedIdentity.profile_json?.visualDna?.hairEyes ?? "");
-    setEditPhysique(selectedIdentity.profile_json?.visualDna?.physique ?? "");
-    setEditDistinctiveFeatures(
-    selectedIdentity.profile_json?.visualDna?.distinctiveFeatures ?? ""
-    );
-    setEditIdentityLock(
-    selectedIdentity.profile_json?.visualDna?.identityLock ?? ""
-    );
+      setEditFace(selectedIdentity.profile_json?.visualDna?.face ?? "");
+      setEditHairEyes(
+        selectedIdentity.profile_json?.visualDna?.hairEyes ?? ""
+      );
+      setEditPhysique(
+        selectedIdentity.profile_json?.visualDna?.physique ?? ""
+      );
+      setEditDistinctiveFeatures(
+        selectedIdentity.profile_json?.visualDna?.distinctiveFeatures ?? ""
+      );
+      setEditIdentityLock(
+        selectedIdentity.profile_json?.visualDna?.identityLock ?? ""
+      );
       setExtraReferences([]);
       setEditing(true);
       setMessage("");
     }}
   >
     Editar identidad
+  </button>
+
+  <button
+    type="button"
+    onClick={() => {
+      setShowIdentityGallery(true);
+      void loadGenerationHistory();
+    }}
+  >
+    🖼️ Ver galería
   </button>
 </div>
 
@@ -2287,7 +2303,6 @@ const downloadIdentitySheet = async () => {
       <option>Actitud rockera</option>
       <option>Pose editorial dinámica</option>
     </select>
-
 
 <h3>ADN visual</h3>
 <p className="description">
@@ -2386,7 +2401,6 @@ const downloadIdentitySheet = async () => {
     : "Ningún archivo seleccionado"}
 </p>
 
-
 <button
   type="button"
   onClick={saveIdentityEdits}
@@ -2417,7 +2431,6 @@ const downloadIdentitySheet = async () => {
 </button>
 
           <h3>Fotografías de referencia</h3>
-
 
 <div className="master-prompt-section">
   <h3>Ficha visual</h3>
@@ -2802,6 +2815,74 @@ const downloadIdentitySheet = async () => {
               existan y que tu cuenta tenga permiso para leerlos.
             </p>
           )}
+          
+        <div className="master-prompt-section">
+          <h3>🖼️ Galería de generaciones</h3>
+          <p className="description">
+            Imágenes generadas con esta identidad. El historial permanece
+            guardado aunque recargues la página.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowIdentityGallery((current) => !current);
+              if (!showIdentityGallery) {
+                void loadGenerationHistory();
+              }
+            }}
+          >
+            {showIdentityGallery ? "Ocultar galería" : "Ver galería"}
+          </button>
+
+          {showIdentityGallery && (
+            <div style={{ marginTop: "16px" }}>
+              {loadingHistory ? (
+                <p className="description">Cargando imágenes...</p>
+              ) : generationHistory.length === 0 ? (
+                <p className="description">
+                  Esta identidad todavía no tiene generaciones guardadas.
+                </p>
+              ) : (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                    gap: "12px",
+                  }}
+                >
+                  {generationHistory.map((item) => (
+                    <div key={item.id} style={{ minWidth: 0 }}>
+                      <img
+                        src={item.image}
+                        alt={`Generación de ${selectedIdentity.name}`}
+                        onClick={() => {
+                          setGeneratedImage(item.image);
+                          setShowLargeImage(true);
+                        }}
+                        style={{
+                          display: "block",
+                          width: "100%",
+                          borderRadius: "8px",
+                          cursor: "pointer",
+                        }}
+                      />
+                      <p className="description">
+                        {new Date(item.createdAt).toLocaleString("es-MX")}
+                      </p>
+                      <details>
+                        <summary>Ver prompt</summary>
+                        <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                          {item.prompt}
+                        </p>
+                      </details>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
         </section>
       ) : (
         <section className="workspace">
