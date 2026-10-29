@@ -3016,22 +3016,36 @@ const downloadIdentitySheet = async () => {
         width: "100%",
       }}
     >
-      <img
-        src={item.image}
-        alt={`Generación de ${selectedIdentity.name}`}
-        onClick={() => {
-          setGeneratedImage(item.image);
-          setShowLargeImage(true);
-        }}
-        style={{
-          display: "block",
-          width: "100%",
-          aspectRatio: "3 / 4",
-          objectFit: "cover",
-          borderRadius: "8px",
-          cursor: "pointer",
-        }}
-      />
+
+<button
+  type="button"
+  onClick={() => {
+    setGeneratedImage(item.image);
+    setShowLargeImage(true);
+  }}
+  aria-label="Ampliar imagen generada"
+  style={{
+    display: "block",
+    width: "100%",
+    padding: 0,
+    margin: 0,
+    border: "none",
+    background: "transparent",
+    cursor: "zoom-in",
+  }}
+>
+  <img
+    src={item.image}
+    alt={`Generación de ${selectedIdentity.name}`}
+    style={{
+      display: "block",
+      width: "100%",
+      aspectRatio: "3 / 4",
+      objectFit: "cover",
+      borderRadius: "8px",
+    }}
+  />
+</button>
 
       <button
         type="button"
