@@ -2216,8 +2216,11 @@ const downloadIdentitySheet = async () => {
             src={item.image}
             alt="Imagen generada guardada"
             onClick={() => {
-            setExpandedImage(item.image);
-            setShowLargeImage(true);
+              setMessage(
+              "Imagen seleccionada. URL: " + item.image.substring(0, 100)
+              );
+              setExpandedImage(item.image);
+              setShowLargeImage(true);
             }}
             style={{
               width: "100%",
@@ -2309,6 +2312,7 @@ const downloadIdentitySheet = async () => {
 
       <img
         src={expandedImage}
+        key={expandedImage}
         alt="Imagen generada ampliada"
         style={{
           display: "block",
