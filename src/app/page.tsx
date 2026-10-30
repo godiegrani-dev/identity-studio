@@ -87,7 +87,8 @@ export default function Home() {
   >([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [savingGeneration, setSavingGeneration] = useState(false);
-
+  const [expandedImage, setExpandedImage] = useState("");
+  
   const [showLargeImage, setShowLargeImage] = useState(false);
   const [sheetView, setSheetView] = useState("face-front");
   const sheetViews = [
@@ -2215,8 +2216,8 @@ const downloadIdentitySheet = async () => {
             src={item.image}
             alt="Imagen generada guardada"
             onClick={() => {
-              setGeneratedImage(item.image);
-              setShowLargeImage(true);
+            setExpandedImage(item.image);
+            setShowLargeImage(true);
             }}
             style={{
               width: "100%",
@@ -2307,7 +2308,7 @@ const downloadIdentitySheet = async () => {
       </button>
 
       <img
-        src={generatedImage}
+        src={expandedImage}
         alt="Imagen generada ampliada"
         style={{
           display: "block",
@@ -2319,16 +2320,17 @@ const downloadIdentitySheet = async () => {
       />
 
       <button
-        type="button"
+        type="button"     
         onClick={() => {
           const item = generationHistory.find(
-            (entry) => entry.image === generatedImage
+          (entry) => entry.image === expandedImage
           );
 
           if (item) {
-            void downloadGeneration(item);
-          }
-        }}
+        void downloadGeneration(item);
+        }
+      }}
+
         style={{
           marginTop: "12px",
           padding: "10px 18px",
