@@ -2216,7 +2216,7 @@ const downloadIdentitySheet = async () => {
             src={item.image}
             alt="Imagen generada guardada"
             onClick={() => {
-            setExpandedImage(item.image);
+            showLargeImage(item.image);
             setShowLargeImage(true);
             }}
             style={{
@@ -3022,9 +3022,9 @@ const downloadIdentitySheet = async () => {
 <button
   type="button"
   onClick={() => {
-    setGeneratedImage(item.image);
-    setShowLargeImage(true);
-  }}
+  setExpandedImage(item.image);
+  setShowLargeImage(true);
+}}
   aria-label="Ampliar imagen generada"
   style={{
     display: "block",
