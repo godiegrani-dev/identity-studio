@@ -2164,7 +2164,25 @@ const downloadIdentitySheet = async () => {
 
             {imageError && <p role="alert">{imageError}</p>}
 
-           
+            {generatedImage && (
+              <div className="generated-image-result">
+                <img
+                  src={generatedImage}
+                  alt="Imagen generada por Identity Studio"
+                  onClick={() => setShowLargeImage(true)}
+                  style={{
+                    display: "block",
+                    width: "160px",
+                    maxWidth: "100%",
+                    height: "auto",
+                    borderRadius: "12px",
+                    marginTop: "16px",
+                    cursor: "pointer",
+                  }}
+               
+    />
+
+   
 {showLargeImage && (
   <div
     onClick={() => setShowLargeImage(false)}
@@ -2215,7 +2233,7 @@ const downloadIdentitySheet = async () => {
 
       <img
         src={generatedImage}
-        alt="Imagen ampliada"
+        alt="Imagen generada ampliada"
         style={{
           display: "block",
           maxWidth: "95vw",
@@ -2232,7 +2250,9 @@ const downloadIdentitySheet = async () => {
             (entry) => entry.image === generatedImage
           );
 
-          if (item) void downloadGeneration(item);
+          if (item) {
+            void downloadGeneration(item);
+          }
         }}
         style={{
           marginTop: "12px",
@@ -2246,12 +2266,11 @@ const downloadIdentitySheet = async () => {
           cursor: "pointer",
         }}
       >
-        ⬇ Descargar imagen
+        ? Descargar imagen
       </button>
     </div>
   </div>
 )}
-
   
 <div className="master-prompt-section">
   <h3>Historial de imágenes generadas</h3>
