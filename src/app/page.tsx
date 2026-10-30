@@ -2181,8 +2181,13 @@ const downloadIdentitySheet = async () => {
                   }}
                
     />
+      >
+        ? Descargar imagen
+      </button>
+    </div>
+  </div>
+)}
 
-   
 {showLargeImage && (
   <div
     onClick={() => setShowLargeImage(false)}
@@ -2265,12 +2270,6 @@ const downloadIdentitySheet = async () => {
           fontWeight: "bold",
           cursor: "pointer",
         }}
-      >
-        ? Descargar imagen
-      </button>
-    </div>
-  </div>
-)}
   
 <div className="master-prompt-section">
   <h3>Historial de imágenes generadas</h3>
