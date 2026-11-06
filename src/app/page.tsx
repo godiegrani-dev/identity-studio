@@ -3022,7 +3022,7 @@ const downloadIdentitySheet = async () => {
 <button
   type="button"
   onClick={() => {
-    setGeneratedImage(item.image);
+    setExpandedImage(item.image);
     setShowLargeImage(true);
   }}
   aria-label="Ampliar imagen generada"
