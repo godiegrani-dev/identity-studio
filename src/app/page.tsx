@@ -783,7 +783,10 @@ async function approveSheetImage() {
         },
         body: JSON.stringify({
         prompt: combinedPrompt,
-        referenceImages: savedImages.map((item) => item.url),
+        referenceImages: [
+        ...savedImages.map((item) => item.url),
+        ...savedSheetImages.map((item) => item.image),
+        ],
         }),
       });
 
