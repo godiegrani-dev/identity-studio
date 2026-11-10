@@ -27,11 +27,11 @@ export async function POST(request: Request) {
 if (
   referenceImages !== undefined &&
   (!Array.isArray(referenceImages) ||
-    referenceImages.length > 4 ||
+    referenceImages.length > 12 ||
     !referenceImages.every((url) => typeof url === "string"))
 ) {
   return NextResponse.json(
-    { error: "Las referencias deben ser una lista de hasta 4 imágenes." },
+    {{ error: "Las referencias deben ser una lista de hasta 12 imágenes." },
     { status: 400 }
   );
 }
