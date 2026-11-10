@@ -31,17 +31,10 @@ if (
     !referenceImages.every((url) => typeof url === "string"))
 ) {
   return NextResponse.json(
-    {{ error: "Las referencias deben ser una lista de hasta 12 imágenes." },
+    { error: "Las referencias deben ser una lista de hasta 12 imágenes." },
     { status: 400 }
   );
 }
-    
-    if (!prompt) {
-      return NextResponse.json(
-        { error: "Escribe un prompt para generar la imagen." },
-        { status: 400 }
-      );
-    }
 
     if (prompt.length > 12000) {
       return NextResponse.json(
