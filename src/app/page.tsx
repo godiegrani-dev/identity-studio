@@ -493,11 +493,24 @@ function generateCombinedPrompt() {
     visualDna?.distinctiveFeatures
       ? `DISTINCTIVE FEATURES: ${visualDna.distinctiveFeatures}`
       : "",
-    visualDna?.identityLock
-      ? `ADDITIONAL IDENTITY CONSTRAINTS: ${visualDna.identityLock}`
-      : "",
-    "",
-    "2. WARDROBE AND FOOTWEAR",
+
+visualDna?.identityLock
+  ? `ADDITIONAL IDENTITY CONSTRAINTS: ${visualDna.identityLock}`
+  : "",
+"",
+"1A. ANATOMICAL CONSISTENCY LOCK — HIGH-FIDELITY BODY GEOMETRY",
+"Preserve the established anatomical proportions of the subject across every pose, camera angle, wardrobe, and environment.",
+"TORSO AND SKELETAL PROPORTIONS: Maintain shoulder width, clavicle structure, ribcage proportions, torso length, natural waist position, pelvic structure, and the established waist-to-hip relationship.",
+"LOWER BODY ANATOMY: Preserve the established thigh proportions, inner-thigh spacing, outer-thigh contour, knee width and placement, patella structure, calf circumference, calf projection, ankle proportions, and leg-length ratios.",
+"LEG SILHOUETTE: Maintain the subject's established natural leg shape and proportions. Do not artificially increase thigh volume, quadriceps definition, calf size, or gluteal projection.",
+"JOINT AND MOVEMENT CONSISTENCY: Preserve anatomically plausible shoulder, elbow, wrist, hip, knee, and ankle articulation. Adapt joint positions naturally to the requested pose without changing the underlying anatomical proportions.",
+"POSE-DEPENDENT DEFORMATION: Allow realistic muscle, skin, and soft-tissue deformation caused by sitting, bending, walking, crossing the legs, or rotating the torso. Do not interpret temporary pose deformation as a permanent change in body structure.",
+"CAMERA AND PERSPECTIVE IMMUNITY: Do not artificially lengthen, shorten, widen, compress, or inflate body parts because of camera angle, lens perspective, framing, or foreshortening.",
+"WARDROBE ANATOMY IMMUNITY: Garments, seams, tight fabrics, skirts, footwear, and accessories must conform to the established body underneath. Clothing must never redefine the subject's anatomy.",
+"FOOTWEAR CONSISTENCY: High heels may naturally change foot angle and posture, but must not artificially increase calf volume, alter leg length, or redefine ankle anatomy.",
+"Maintain natural anatomical asymmetry, realistic body proportions, and consistent physical structure. Identity anatomy takes priority over idealized fashion proportions.",
+"",
+"2. WARDROBE AND FOOTWEAR",
     wardrobe
       ? `Apply the saved outfit "${wardrobe.name}". ${wardrobe.description || "Use the saved wardrobe as the clothing reference."}`
       : "Choose wardrobe and footwear appropriate to the requested scene.",
