@@ -63,6 +63,45 @@ export default function LoginPage() {
     }
   }
 
+  async function handlePasswordRecovery() {
+    setMessage("");
+
+    if (!supabase) {
+      setMessage("Falta configurar la conexión con Supabase.");
+      return;
+    }
+
+    if (!email.trim()) {
+      setMessage("Escribe tu correo electrónico primero.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        {
+          redirectTo: `${window.location.origin}/reset-password`,
+        }
+      );
+
+      if (error) throw error;
+
+      setMessage(
+        "Si el correo corresponde a una cuenta registrada, recibirás instrucciones para recuperar tu contraseña."
+      );
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "No se pudo enviar el correo de recuperación."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+ 
   return (
     <main className="studio">
       <header className="topbar">
@@ -113,6 +152,16 @@ export default function LoginPage() {
               placeholder="Mínimo 6 caracteres"
             />
 
+            {mode === "login" && (
+              <button
+              type="button"
+              className="text-button"
+              onClick={handlePasswordRecovery}
+              disabled={loading}
+            >
+              ¿Olvidaste tu contraseña?
+            </button>
+          )}
             <button type="submit" disabled={loading}>
               {loading
                 ? "Procesando..."
