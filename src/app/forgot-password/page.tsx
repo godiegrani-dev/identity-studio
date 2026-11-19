@@ -30,7 +30,7 @@ export default function ForgotPasswordPage() {
       const { error } = await supabase.auth.resetPasswordForEmail(
         email.trim(),
         {
-          redirectTo: `${window.location.origin}/reset-password`,
+          redirectTo: "https://identity-studio-three.vercel.app/reset-password",
         }
       );
 
