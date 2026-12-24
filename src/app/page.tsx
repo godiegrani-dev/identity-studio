@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -679,7 +679,26 @@ async function analyzeIdentity() {
 }
 
 
+// A new visit invalidates pending results, even when reopening the same profile.
+const profileVisit = useRef(0);
+
+function changeProfile(identity: Identity | null) {
+  profileVisit.current += 1;
+  setSelectedIdentity(identity);
+  setEditing(false);
+  setSavedImages([]);
+  setLoadingImages(!!identity);
+  setSavedSheetImages([]);
+  setSheetImages([]);
+  setSheetView("face-front");
+  setSheetImage("");
+  setSheetError("");
+  setSheetGenerating(false);
+  setMessage("");
+}
+
 async function generateSheetImage() {
+  const visit = profileVisit.current;
   if (!selectedIdentity) {
     setSheetError("Selecciona primero una identidad.");
     return;
@@ -752,20 +771,22 @@ async function generateSheetImage() {
       throw new Error("La respuesta no contiene una imagen válida.");
     }
 
-    setSheetImage(data.image);
+    if (profileVisit.current === visit) setSheetImage(data.image);
   } catch (error) {
+    if (profileVisit.current !== visit) return;
     setSheetError(
       error instanceof Error
         ? error.message
         : "No se pudo generar la toma."
     );
   } finally {
-    setSheetGenerating(false);
+    if (profileVisit.current === visit) setSheetGenerating(false);
   }
 }
 
 
 async function approveSheetImage() {
+  const visit = profileVisit.current;
   if (!supabase || !userId || !selectedIdentity || !sheetImage) {
     setSheetError("No se puede guardar la toma en este momento.");
     return;
@@ -828,13 +849,14 @@ async function approveSheetImage() {
       throw error;
     }
 
-    setSelectedIdentity(data as Identity);
+    setSelectedIdentity((active) => active?.id === data.id ? (data as Identity) : active);
     setIdentities((previous) =>
       previous.map((identity) =>
         identity.id === data.id ? (data as Identity) : identity
       )
     );
 
+    if (profileVisit.current !== visit) return;
     setSheetImages((current) => [
       ...current.filter((item) => item.view !== view.id),
       { view: view.id, image: sheetImage },
@@ -844,13 +866,14 @@ async function approveSheetImage() {
     setSheetError("");
     setMessage("Toma aprobada y guardada correctamente.");
   } catch (error) {
+    if (profileVisit.current !== visit) return;
     setSheetError(
       error instanceof Error
         ? error.message
         : "No se pudo guardar la toma aprobada."
     );
   } finally {
-    setSheetGenerating(false);
+    if (profileVisit.current === visit) setSheetGenerating(false);
   }
 }
   
@@ -1122,7 +1145,7 @@ if (wardrobesResult.error || posesResult.error || environmentsResult.error) {
     }
 
     loadPrivateImages();
-    loadSavedSheetImages();
+    void loadSavedSheetImages(() => active);
 
     return () => {
       active = false;
@@ -1149,7 +1172,7 @@ if (wardrobesResult.error || posesResult.error || environmentsResult.error) {
     void loadGenerationHistory(galleryIdentity.id, () => active);
     return () => { active = false; };
   }, [section, galleryIdentity, userId]);
-async function loadSavedSheetImages() {
+async function loadSavedSheetImages(active: () => boolean) {
   if (!supabase || !selectedIdentity) {
     setSavedSheetImages([]);
     return;
@@ -1174,6 +1197,7 @@ async function loadSavedSheetImages() {
     })
   );
 
+  if (!active()) return;
   setSavedSheetImages(
     results.filter(
       (item): item is { view: string; image: string } => item !== null
@@ -1337,6 +1361,7 @@ async function deleteGeneration(item: {
 }
 
 async function deleteSavedSheetImage(view: string) {
+  const visit = profileVisit.current;
   if (!supabase || !selectedIdentity || !userId) {
     setMessage("No se puede eliminar la toma en este momento.");
     return;
@@ -1384,7 +1409,7 @@ if (removeError) {
   console.error("No se pudo borrar el archivo de la ficha visual:", removeError);
 }
 
-    setSelectedIdentity(data as Identity);
+    setSelectedIdentity((active) => active?.id === data.id ? (data as Identity) : active);
 
     setIdentities((previous) =>
       previous.map((identity) =>
@@ -1392,6 +1417,7 @@ if (removeError) {
       )
     );
 
+    if (profileVisit.current !== visit) return;
     setSavedSheetImages((previous) =>
       previous.filter((item) => item.view !== view)
     );
@@ -1402,6 +1428,7 @@ if (removeError) {
 
     setMessage("Toma eliminada correctamente.");
   } catch (error) {
+    if (profileVisit.current !== visit) return;
     setMessage(
       error instanceof Error
         ? error.message
@@ -1582,7 +1609,7 @@ async function deleteReference(path: string) {
 
     const updatedIdentity = data as Identity;
 
-    setSelectedIdentity(updatedIdentity);
+    setSelectedIdentity((active) => active?.id === updatedIdentity.id ? updatedIdentity : active);
     setIdentities((previous) =>
       previous.map((identity) =>
         identity.id === updatedIdentity.id ? updatedIdentity : identity
@@ -1600,6 +1627,7 @@ async function deleteReference(path: string) {
 }
 
 async function deleteIdentity() {
+  const visit = profileVisit.current;
   if (!supabase || !selectedIdentity) return;
 
   const confirmed = window.confirm(
@@ -1639,9 +1667,8 @@ async function deleteIdentity() {
       previous.filter((identity) => identity.id !== selectedIdentity.id)
     );
 
-    setSelectedIdentity(null);
-    setSavedImages([]);
-    setEditing(false);
+    if (profileVisit.current !== visit) return;
+    changeProfile(null);
     setMessage("Identidad eliminada correctamente.");
   } catch (error) {
     setMessage(
@@ -2541,10 +2568,7 @@ const downloadIdentitySheet = async () => {
             type="button"
             className="detail-back"
             disabled={analyzingIdentity || savingEdits}
-            onClick={() => {
-              setEditing(false);
-              setSelectedIdentity(null);
-            }}
+            onClick={() => changeProfile(null)}
           >
             ← Volver a mis identidades
           </button>
@@ -2832,7 +2856,7 @@ const downloadIdentitySheet = async () => {
     id="sheet-view"
     value={sheetView}
     onChange={(event) => setSheetView(event.target.value)}
-    disabled={sheetGenerating}
+    disabled={sheetGenerating || !!sheetImage}
   >
     {sheetViews.map((view) => (
       <option key={view.id} value={view.id}>
@@ -2869,13 +2893,15 @@ const downloadIdentitySheet = async () => {
       <button
         type="button"
         className="button"
-      onClick={approveSheetImage}
+        disabled={sheetGenerating}
+        onClick={approveSheetImage}
       >
         Aprobar toma
       </button>
 
       <button
         type="button"
+        disabled={sheetGenerating}
         onClick={() => {
           setSheetImage("");
           setSheetError("");
@@ -2895,7 +2921,7 @@ const downloadIdentitySheet = async () => {
   )}
 
   <p className="description">
-    Tomas aprobadas en esta sesión: {sheetImages.length} de 8.
+    Tomas aprobadas en esta sesión para {selectedIdentity.name}: {sheetImages.length} de 8.
   </p>
 
   {sheetImages.length > 0 && (
@@ -3160,10 +3186,7 @@ const downloadIdentitySheet = async () => {
                     type="button"
                     className="identity-open"
                     key={identity.id}
-                    onClick={() => {
-                      setMessage("");
-                      setSelectedIdentity(identity);
-                    }}
+                    onClick={() => changeProfile(identity)}
                   >
                     <span className="identity-open-text">
                       <strong>{identity.name}</strong>
