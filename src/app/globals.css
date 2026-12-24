@@ -785,3 +785,11 @@ footer {
   .library-section .library-covers li { padding: 6px; }
   .library-covers strong { font-size: 14px; }
 }
+.library-covers .cover-delete {
+  position: absolute; top: 14px; right: 14px; display: grid; place-items: center;
+  width: 36px; height: 36px; min-height: 0; padding: 0; margin: 0; border-radius: 50%;
+  border: 1px solid #ffffffaa; background: #a32720; color: white; cursor: pointer;
+  font-size: 23px; line-height: 1; box-shadow: 0 1px 4px #0002;
+}
+.library-covers .cover-delete:hover { background: #801c17; }
+.library-covers .cover-delete:disabled { opacity: .6; cursor: wait; }

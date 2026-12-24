@@ -47,7 +47,27 @@ export async function uploadCover(owner: string, library: Library, id: string, b
   if (error) throw new Error("No se pudo guardar la imagen en el almacenamiento privado.");
 }
 
-export default function LibraryGrid({ owner, library, items }: {
+export async function removeLibraryItem(owner: string, library: Library, id: string, hasCover: boolean) {
+  if (!supabase || !owner) throw new Error("Inicia sesión para eliminar este elemento.");
+  const { data, error } = await supabase.from(library).delete()
+    .eq("owner_id", owner).eq("id", id).select("id").single();
+  if (error || data?.id !== id) {
+    throw new Error("No se pudo eliminar el elemento. Revisa tus permisos o recarga la biblioteca.");
+  }
+
+  // Only remove the private copy after the database confirms the deletion.
+  const path = pathFor(owner, library, id);
+  try {
+    const result = await supabase.storage.from(bucket).remove([path]);
+    return !result.error && (!hasCover || !!result.data?.length);
+  } catch {
+    return false;
+  }
+}
+
+export default function LibraryGrid({ owner, library, items, deleting, onDelete }: {
+  deleting: string;
+  onDelete: (library: Library, item: Item, hasCover: boolean) => Promise<void>;
   owner: string;
   library: Library;
   items: Item[];
@@ -135,12 +155,18 @@ export default function LibraryGrid({ owner, library, items }: {
               )}
               <input type="file" id={inputId} className="cover-input"
                 aria-label={`${url ? "Cambiar" : "Adjuntar"} imagen de ${item.name}`}
-                accept="image/jpeg,image/png,image/webp" disabled={loading || !!busy}
+                accept="image/jpeg,image/png,image/webp" disabled={loading || !!busy || !!deleting}
                 onChange={event => {
                   const file = event.currentTarget.files?.[0];
                   event.currentTarget.value = "";
                   if (file) void attach(item.id, file, !!url);
                 }} />
+              <button type="button" className="cover-delete"
+                title="Eliminar de la biblioteca" aria-label={`Eliminar ${item.name}`}
+                disabled={loading || !!busy || !!deleting}
+                onClick={() => void onDelete(library, item, !!url)}>
+                {deleting === item.id ? "…" : "×"}
+              </button>
               <strong>{item.name}</strong>
               {url && <label htmlFor={inputId} className="cover-change">
                 {busy === item.id ? "Guardando…" : "Cambiar imagen"}

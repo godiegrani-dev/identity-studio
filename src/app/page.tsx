@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import LibraryGrid, { prepareCover, uploadCover, type Library } from "./LibraryGrid";
+import LibraryGrid, { prepareCover, uploadCover, removeLibraryItem, type Library } from "./LibraryGrid";
 import { supabase } from "@/lib/supabase";
 
 type Profile = {
@@ -218,6 +218,35 @@ export default function Home() {
   const [analyzingIdentity, setAnalyzingIdentity] = useState(false);
   const [analysisError, setAnalysisError] = useState("");
   const [analysisReady, setAnalysisReady] = useState(false);
+
+const [deletingLibraryId, setDeletingLibraryId] = useState("");
+
+async function deleteLibraryItem(library: Library, item: { id: string; name: string }, hasCover: boolean) {
+  if (!userId || deletingLibraryId) return;
+  const kind = { wardrobes: "el vestuario", poses: "la pose", environments: "el ambiente" }[library];
+  if (!window.confirm(`¿Eliminar ${kind} «${item.name}» y su miniatura? Las imágenes generadas se conservarán. Esta acción no se puede deshacer.`)) return;
+
+  setDeletingLibraryId(item.id);
+  setMessage("");
+  try {
+    const cleaned = await removeLibraryItem(userId, library, item.id, hasCover);
+    const actions = {
+      wardrobes: [setWardrobes, setSelectedWardrobeId],
+      poses: [setPoses, setSelectedPoseId],
+      environments: [setEnvironments, setSelectedEnvironmentId],
+    } as const;
+    const [updateItems, updateSelection] = actions[library];
+    updateItems(current => current.filter(entry => entry.id !== item.id));
+    updateSelection(current => current === item.id ? "" : current);
+    setMessage(cleaned
+      ? `Se eliminó «${item.name}» de la biblioteca.`
+      : `Se eliminó «${item.name}», pero no se pudo confirmar el borrado de su miniatura privada.`);
+  } catch (err) {
+    setMessage(err instanceof Error ? err.message : "No se pudo eliminar el elemento.");
+  } finally {
+    setDeletingLibraryId("");
+  }
+}
 
 async function saveLibraryItem(
   form: HTMLFormElement, library: Library, rawName: string, rawDescription: string, file: File | null
@@ -1977,7 +2006,7 @@ const downloadIdentitySheet = async () => {
           <p>Aún no hay vestuarios guardados.</p>
         ) : (
           section === "vestuarios" && (
-            <LibraryGrid key={userId} owner={userId} library="wardrobes" items={wardrobes} />
+            <LibraryGrid deleting={deletingLibraryId} onDelete={deleteLibraryItem} key={userId} owner={userId} library="wardrobes" items={wardrobes} />
           )
         )}
       </section>
@@ -2049,7 +2078,7 @@ const downloadIdentitySheet = async () => {
           <p>Aún no hay poses guardadas.</p>
         ) : (
           section === "poses" && (
-            <LibraryGrid key={userId} owner={userId} library="poses" items={poses} />
+            <LibraryGrid deleting={deletingLibraryId} onDelete={deleteLibraryItem} key={userId} owner={userId} library="poses" items={poses} />
           )
         )}
       </section>
@@ -2123,7 +2152,7 @@ const downloadIdentitySheet = async () => {
           <p>Aún no hay ambientes guardados.</p>
         ) : (
           section === "ambientes" && (
-            <LibraryGrid key={userId} owner={userId} library="environments" items={environments} />
+            <LibraryGrid deleting={deletingLibraryId} onDelete={deleteLibraryItem} key={userId} owner={userId} library="environments" items={environments} />
           )
         )}
       </section>
