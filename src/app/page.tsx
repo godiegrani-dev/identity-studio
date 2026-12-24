@@ -45,6 +45,19 @@ type SavedImage = {
   url: string;
 };
 
+function sceneReferencePaths(identity: Identity, views: { id: string }[]) {
+  const profile = identity.profile_json;
+  const approved = new Set(
+    views.map(({ id }) => profile?.visualSheet?.[id])
+      .filter((path): path is string => !!path)
+  );
+  const originals = [...new Set(profile?.images ?? [])]
+    .filter((path) => path && !approved.has(path));
+
+  // Reserve a slot for each approved view, keeping originals first.
+  return [...originals.slice(0, 12 - approved.size), ...approved].slice(0, 12);
+}
+
 export default function Home() {
   const router = useRouter();
   const [userId, setUserId] = useState("");
@@ -80,6 +93,7 @@ export default function Home() {
   const [generationHistory, setGenerationHistory] = useState<
   {
     id: string;
+    identityId: string;
     image: string;
     prompt: string;
     createdAt: string;
@@ -116,6 +130,12 @@ export default function Home() {
   const [environments, setEnvironments] = useState<LibraryItem[]>([]);
   const [selectedIdentity, setSelectedIdentity] =
     useState<Identity | null>(null);
+  const sceneHistory = generationHistory.filter(
+    (item) => item.identityId === selectedIdentityId
+  );
+  const identityHistory = generationHistory.filter(
+    (item) => item.identityId === selectedIdentity?.id
+  );
   const [savedImages, setSavedImages] = useState<SavedImage[]>([]);
   const [loadingImages, setLoadingImages] = useState(false);
   const [identityName, setIdentityName] = useState("");
@@ -783,24 +803,42 @@ async function approveSheetImage() {
       return;
     }
 
+    const identity = identities.find((item) => item.id === selectedIdentityId);
+    const client = supabase;
+    if (!identity || !client || !userId) {
+      setImageError("Inicia sesión y selecciona una identidad disponible.");
+      return;
+    }
+
+    const paths = sceneReferencePaths(identity, sheetViews);
+    if (!paths.length) {
+      setImageError("La identidad seleccionada no tiene referencias guardadas.");
+      return;
+    }
+
     setIsGeneratingImage(true);
     setImageError("");
     setGeneratedImage("");
 
     
     try {
+      const bucket = client.storage.from("identity-references");
+      const referenceImages = await Promise.all(
+        paths.map(async (path) => {
+          const { data, error } = await bucket.createSignedUrl(path, 60 * 60);
+          if (error || !data?.signedUrl) {
+            throw new Error("No se pudieron cargar todas las referencias. Inténtalo de nuevo.");
+          }
+          return data.signedUrl;
+        })
+      );
+
       const response = await fetch("/api/generate-image", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-        prompt: combinedPrompt,
-        referenceImages: [
-        ...savedImages.map((item) => item.url),
-        ...savedSheetImages.map((item) => item.image),
-        ],
-        }),
+        body: JSON.stringify({ prompt: combinedPrompt, referenceImages }),
       });
 
       const data = await response.json();
@@ -855,7 +893,7 @@ try {
     .from("generations")
     .insert({
       owner_id: userId,
-      identity_id: selectedIdentityId || null,
+      identity_id: identity.id,
       image_path: path,
       prompt: combinedPrompt,
     })
@@ -880,6 +918,7 @@ try {
   setGenerationHistory((current) => [
     {
       id: saved.id,
+      identityId: identity.id,
       image: signedImage.signedUrl,
       prompt: saved.prompt,
       createdAt: saved.created_at,
@@ -1079,6 +1118,7 @@ async function loadGenerationHistory() {
     return;
   }
 
+  const identityId = selectedIdentity.id;
   setLoadingHistory(true);
 
   try {
@@ -1086,7 +1126,7 @@ async function loadGenerationHistory() {
       .from("generations")
       .select("id, image_path, prompt, created_at")
       .eq("owner_id", userId)
-      .eq("identity_id", selectedIdentity?.id ?? "")
+      .eq("identity_id", identityId)
       .order("created_at", { ascending: false });
 
     if (error) throw error;
@@ -1102,6 +1142,7 @@ async function loadGenerationHistory() {
 
         return {
           id: item.id,
+          identityId,
           image: data.signedUrl,
           prompt: item.prompt,
           createdAt: item.created_at,
@@ -1115,6 +1156,7 @@ async function loadGenerationHistory() {
           item
         ): item is {
           id: string;
+          identityId: string;
           image: string;
           prompt: string;
           createdAt: string;
@@ -2081,7 +2123,13 @@ const downloadIdentitySheet = async () => {
             <select
               id="scene-identity"
               value={selectedIdentityId}
-              onChange={(event) => setSelectedIdentityId(event.target.value)}
+              disabled={isGeneratingImage}
+              onChange={(event) => {
+                setSelectedIdentityId(event.target.value);
+                setCombinedPrompt("");
+                setGeneratedImage("");
+                setImageError("");
+              }}
             >
               <option value="">Selecciona una identidad</option>
               {identities.map((item) => (
@@ -2186,7 +2234,10 @@ const downloadIdentitySheet = async () => {
                 <img
                   src={generatedImage}
                   alt="Imagen generada por Identity Studio"
-                  onClick={() => setShowLargeImage(true)}
+                  onClick={() => {
+                    setExpandedImage(generatedImage);
+                    setShowLargeImage(true);
+                  }}
                   style={{
                     display: "block",
                     width: "160px",
@@ -2206,7 +2257,7 @@ const downloadIdentitySheet = async () => {
 
   {loadingHistory ? (
     <p className="description">Cargando historial...</p>
-  ) : generationHistory.length === 0 ? (
+  ) : sceneHistory.length === 0 ? (
     <p className="description">
       Todavía no hay imágenes guardadas en el historial.
     </p>
@@ -2218,7 +2269,7 @@ const downloadIdentitySheet = async () => {
         gap: "16px",
       }}
     >
-      {generationHistory.map((item) => (
+      {sceneHistory.map((item) => (
         <div
           key={item.id}
           style={{
@@ -3007,7 +3058,7 @@ const downloadIdentitySheet = async () => {
             <div style={{ marginTop: "16px" }}>
               {loadingHistory ? (
                 <p className="description">Cargando imágenes...</p>
-              ) : generationHistory.length === 0 ? (
+              ) : identityHistory.length === 0 ? (
                 <p className="description">
                   Esta identidad todavía no tiene generaciones guardadas.
                 </p>
@@ -3020,7 +3071,7 @@ const downloadIdentitySheet = async () => {
                   }}
                 >
                 
-{generationHistory.map((item) => (
+{identityHistory.map((item) => (
   <div
     key={item.id}
     style={{
