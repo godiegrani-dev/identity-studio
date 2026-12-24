@@ -208,11 +208,6 @@ export default function Home() {
   const [editPose, setEditPose] = useState("De pie, desenfadada");
   const [extraReferences, setExtraReferences] = useState<File[]>([]);
   const [savingEdits, setSavingEdits] = useState(false);
-  const [masterPrompt, setMasterPrompt] = useState("");
-  const [sceneWardrobe, setSceneWardrobe] = useState("");
-  const [scenePose, setScenePose] = useState("");
-  const [sceneEnvironment, setSceneEnvironment] = useState("");
-  const [sceneLighting, setSceneLighting] = useState("");
   const [editFace, setEditFace] = useState("");
   const [editHairEyes, setEditHairEyes] = useState("");
   const [editPhysique, setEditPhysique] = useState("");
@@ -1448,57 +1443,6 @@ if (removeError) {
     );
   }
 
-function generateMasterPrompt(identity: Identity) {
-  const profile = identity.profile_json;
-  const dna = profile?.visualDna;
-
-  const sections = [
-    "MASTER IDENTITY LOCK — HIGH-FIDELITY VISUAL PROMPT",
-    "",
-    "IDENTITY",
-    `Identity name: ${identity.name}`,
-    "Use the supplied reference photographs as visual guidance for this identity.",
-    "",
-    "FACE AND IDENTITY",
-    dna?.face?.trim() || "No facial description provided. Use the reference photographs as guidance.",
-    "",
-    "HAIR AND EYES",
-    dna?.hairEyes?.trim() || "No hair or eye description provided. Use the reference photographs as guidance.",
-    "",
-    "PHYSIQUE AND PROPORTIONS",
-    dna?.physique?.trim() || "No physique description provided. Preserve natural, reference-consistent proportions.",
-    "",
-    "DISTINCTIVE FEATURES",
-    dna?.distinctiveFeatures?.trim() || "No distinctive features specified. Preserve visible identifying details from the references.",
-    "",
-    "IDENTITY PRESERVATION RULES",
-    dna?.identityLock?.trim() || "Preserve the described identity consistently. Do not invent unsupported facial or physical traits.",
-    "Wardrobe, pose, expression, lighting and environment must not redefine the underlying identity.",
-    "",
-    "SCENE CONFIGURATION",
-    "",
-    "WARDR?BE AND FOOTWEAR",
-    sceneWardrobe.trim() || "Choose wardrobe and footwear appropriate to the scene.",
-    "",
-    "POSE, EXPRESSION AND ACTION",
-    scenePose.trim() || profile?.pose || "De pie, desenfadada",
-    "",
-    "ENVIRONMENT",
-    sceneEnvironment.trim() || profile?.scene || "Editorial elegante",
-    "",
-    "LIGHTING AND FRAMING",
-    sceneLighting.trim() || "Professional editorial lighting and a well-composed full scene.",
-
-    "REFERENCE GUIDANCE",
-    `${profile?.images?.length ?? 0} reference image(s) are associated with this identity in the private library. Attach or select those images in the image-generation tool when needed; this text alone does not transmit them.`,
-    "",
-    "QUALITY",
-    "Create a coherent, photorealistic image with natural skin texture, realistic anatomy, consistent facial features and physically plausible lighting.",
-  ];
-
-  setMasterPrompt(sections.join("\n"));
-}
-  
 async function saveIdentityEdits() {
   if (!supabase || !selectedIdentity) return;
 
@@ -3146,89 +3090,6 @@ const downloadIdentitySheet = async () => {
     );
   })()}
 </div>
-          
-<div className="master-prompt-section">
-  <h3>Prompt maestro</h3>
-  <p className="description">
-    Construye un prompt reutilizable con el ADN visual, la escena y la pose
-    de esta identidad.
-  </p>
-  
-<div className="scene-builder">
-  <h3>Constructor de escenas</h3>
-  <p className="description">
-    Cambia los elementos de la escena sin modificar el ADN visual guardado.
-  </p>
-
-  <label htmlFor="profile-wardrobe">Vestuario y calzado</label>
-  <textarea
-    id="profile-wardrobe"
-    rows={3}
-    value={sceneWardrobe}
-    onChange={(event) => setSceneWardrobe(event.target.value)}
-    placeholder="Ej. Vestido negro de satén y tacones elegantes..."
-  />
-
-  <label htmlFor="profile-pose">Pose, expresión y acción</label>
-  <textarea
-    id="profile-pose"
-    rows={3}
-    value={scenePose}
-    onChange={(event) => setScenePose(event.target.value)}
-    placeholder="Ej. De pie, sonriendo a la cámara, con una mano en la cintura..."
-  />
-
-  <label htmlFor="profile-environment">Escenario y entorno</label>
-  <textarea
-    id="profile-environment"
-    rows={3}
-    value={sceneEnvironment}
-    onChange={(event) => setSceneEnvironment(event.target.value)}
-    placeholder="Ej. Suite de hotel de lujo con ventanales y vistas a la ciudad..."
-  />
-
-  <label htmlFor="profile-lighting">Iluminación y encuadre</label>
-  <textarea
-    id="profile-lighting"
-    rows={3}
-    value={sceneLighting}
-    onChange={(event) => setSceneLighting(event.target.value)}
-    placeholder="Ej. Luz natural suave, encuadre vertical de cuerpo completo..."
-  />
-</div>
-
-  <button
-    type="button"
-    onClick={() => generateMasterPrompt(selectedIdentity)}
-  >
-    Generar prompt maestro
-  </button>
-
-  {masterPrompt && (
-    <div className="master-prompt-result">
-      <label htmlFor="master-prompt-output">Prompt generado</label>
-      <textarea
-        id="master-prompt-output"
-        rows={16}
-        value={masterPrompt}
-        onChange={(event) => setMasterPrompt(event.target.value)}
-      />
-
-      <button
-        type="button"
-        onClick={() => {
-          void navigator.clipboard.writeText(masterPrompt).then(
-            () => setMessage("Prompt copiado al portapapeles."),
-            () => setMessage("No se pudo copiar automáticamente. Selecciona el texto y cópialo manualmente.")
-          );
-        }}
-      >
-        Copiar prompt
-      </button>
-    </div>
-  )}
-</div>
-
         </section>
       ) : (
         <section className="workspace">
