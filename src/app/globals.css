@@ -741,3 +741,47 @@ footer {
   .studio-logo { gap: 8px; }
   .studio-app .panel { padding: 16px; }
 }
+/* Miniaturas privadas de las bibliotecas */
+.library-section .cover-note { font-size: 13px; margin: 2px 0; color: #686258; }
+.library-section .library-covers {
+  grid-template-columns: repeat(auto-fill, minmax(min(182px, 100%), 1fr));
+  align-items: start;
+}
+.library-covers li { background: var(--panel); position: relative; }
+.library-section .library-covers li { padding: 10px; border-radius: 14px; }
+.library-covers strong { display: block; margin: 12px 4px 8px; font-size: 15px; line-height: 1.35; }
+.library-covers .cover-preview, .library-covers label.cover-empty {
+  position: relative; display: grid; place-content: center; width: 100%;
+  aspect-ratio: 4/5; margin: 0; padding: 0; overflow: hidden;
+  border: 0; border-radius: 9px; background: #f2ede4; cursor: zoom-in;
+}
+.cover-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover-preview span {
+  position: absolute; right: 8px; bottom: 8px; border-radius: 50%; background: #232117d9;
+  color: white; font-size: 20px; width: 32px; height: 32px; line-height: 32px;
+}
+.library-covers label.cover-empty {
+  border: 1px dashed #c6b59d; cursor: pointer; font-size: 13px; color: #705738; text-align: center;
+}
+.cover-empty span { font-size: 30px; font-weight: 400; margin-bottom: 6px; }
+.library-covers .cover-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.library-covers li:has(.cover-input:focus-visible) { outline: 2px solid var(--accent); }
+.library-covers details, .library-covers label.cover-change {
+  display: block; margin: 8px 4px; font-size: 13px; color: #675038; font-weight: 500;
+}
+.library-covers label.cover-change, .library-covers summary { cursor: pointer; }
+.library-covers label.cover-change { text-decoration: underline; text-underline-offset: 2px; }
+.library-covers li p { line-height: 1.5; font-size: 13px; }
+.cover-dialog { border: 0; background: transparent; padding: 0; color: white; max-width: 94vw; }
+.cover-dialog::backdrop { background: #16140fef; }
+.cover-dialog img { display: block; max-width: 94vw; max-height: 82dvh; margin: auto; border-radius: 12px; }
+.cover-dialog strong { display: block; text-align: center; margin: 12px 0; overflow-wrap: anywhere; }
+.cover-dialog button {
+  position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; border-radius: 50%;
+  border: 1px solid #ffffff90; background: #24211cd9; color: white; font-size: 24px; cursor: pointer;
+}
+@media (max-width: 520px) {
+  .library-section .library-covers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .library-section .library-covers li { padding: 6px; }
+  .library-covers strong { font-size: 14px; }
+}

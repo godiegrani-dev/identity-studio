@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import LibraryGrid, { prepareCover, uploadCover, type Library } from "./LibraryGrid";
 import { supabase } from "@/lib/supabase";
 
 type Profile = {
@@ -218,46 +219,63 @@ export default function Home() {
   const [analysisError, setAnalysisError] = useState("");
   const [analysisReady, setAnalysisReady] = useState(false);
 
-async function saveWardrobe() {
-  if (!supabase || !userId) {
-    setMessage("Inicia sesión para guardar el vestuario.");
-    return;
-  }
-
-  const name = wardrobeName.trim();
-  const description = wardrobeDescription.trim();
-
+async function saveLibraryItem(
+  form: HTMLFormElement, library: Library, rawName: string, rawDescription: string, file: File | null
+) {
+  if (!supabase || !userId || saving) return;
+  const name = rawName.trim();
   if (!name) {
-    setMessage("Escribe un nombre para el vestuario.");
+    setMessage("Escribe un nombre antes de guardar.");
     return;
   }
 
   setSaving(true);
   setMessage("");
+  try {
+    const cover = file ? await prepareCover(file) : null;
+    const { data, error } = await supabase
+      .from(library)
+      .insert({ owner_id: userId, name, description: rawDescription.trim() })
+      .select("id, name, description, created_at")
+      .single();
+    if (error || !data) throw new Error("No se pudo guardar en la biblioteca.");
 
-  const { data, error } = await supabase
-    .from("wardrobes")
-    .insert({
-      owner_id: userId,
-      name,
-      description,
-    })
-    .select("id, name, description, created_at")
-    .single();
-
-  setSaving(false);
-
-  if (error) {
-    setMessage("No se pudo guardar el vestuario: " + error.message);
-    return;
+    const item = data as LibraryItem;
+    let message = "Guardado correctamente en la biblioteca.";
+    if (cover) {
+      try {
+        await uploadCover(userId, library, item.id, cover);
+      } catch {
+        message = "Se guardaron el nombre y la descripción. La foto no se pudo guardar. Usa «Adjuntar imagen» en la tarjeta.";
+      }
+    }
+    if (library === "wardrobes") {
+      setWardrobes(current => [item, ...current]);
+      setWardrobeName("");
+      setWardrobeDescription("");
+      setWardrobeImage(null);
+      setWardrobeAnalysisError("");
+    } else if (library === "poses") {
+      setPoses(current => [item, ...current]);
+      setPoseName("");
+      setPoseDescription("");
+      setPoseImage(null);
+      setPoseAnalysisError("");
+    } else {
+      setEnvironments(current => [item, ...current]);
+      setEnvironmentName("");
+      setEnvironmentDescription("");
+      setEnvironmentImage(null);
+      setEnvironmentAnalysisError("");
+    }
+    form.reset();
+    setMessage(message);
+  } catch (err) {
+    setMessage(err instanceof Error ? err.message : "No se pudo guardar en la biblioteca.");
+  } finally {
+    setSaving(false);
   }
-
-  setWardrobes((current) => [data as LibraryItem, ...current]);
-  setWardrobeName("");
-  setWardrobeDescription("");
-  setMessage("Vestuario guardado correctamente.");
 }
-  
 
 async function analyzeWardrobe() {
   if (!wardrobeImage) {
@@ -315,47 +333,6 @@ async function analyzeWardrobe() {
   }
 }
 
-async function savePose() {
-  if (!supabase || !userId) {
-    setMessage("Inicia sesión para guardar la pose.");
-    return;
-  }
-
-  const name = poseName.trim();
-  const description = poseDescription.trim();
-
-  if (!name) {
-    setMessage("Escribe un nombre para la pose.");
-    return;
-  }
-
-  setSaving(true);
-  setMessage("");
-
-  const { data, error } = await supabase
-    .from("poses")
-    .insert({
-      owner_id: userId,
-      name,
-      description,
-    })
-    .select("id, name, description, created_at")
-    .single();
-
-  setSaving(false);
-
-  if (error) {
-    setMessage("No se pudo guardar la pose: " + error.message);
-    return;
-  }
-
-  setPoses((current) => [data as LibraryItem, ...current]);
-  setPoseName("");
-  setPoseDescription("");
-  setMessage("Pose guardada correctamente.");
-}
-
-
 async function analyzePose() {
   if (!poseImage) {
     setPoseAnalysisError("Primero selecciona una imagen de referencia de la pose.");
@@ -411,47 +388,6 @@ async function analyzePose() {
     setAnalyzingPose(false);
   }
 }
-
-async function saveEnvironment() {
-  if (!supabase || !userId) {
-    setMessage("Inicia sesión para guardar el ambiente.");
-    return;
-  }
-
-  const name = environmentName.trim();
-  const description = environmentDescription.trim();
-
-  if (!name) {
-    setMessage("Escribe un nombre para el ambiente.");
-    return;
-  }
-
-  setSaving(true);
-  setMessage("");
-
-  const { data, error } = await supabase
-    .from("environments")
-    .insert({
-      owner_id: userId,
-      name,
-      description,
-    })
-    .select("id, name, description, created_at")
-    .single();
-
-  setSaving(false);
-
-  if (error) {
-    setMessage("No se pudo guardar el ambiente: " + error.message);
-    return;
-  }
-
-  setEnvironments((current) => [data as LibraryItem, ...current]);
-  setEnvironmentName("");
-  setEnvironmentDescription("");
-  setMessage("Ambiente guardado correctamente.");
-}
-
 
 async function analyzeEnvironment() {
   if (!environmentImage) {
@@ -1981,13 +1917,14 @@ const downloadIdentitySheet = async () => {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void saveWardrobe();
+            void saveLibraryItem(event.currentTarget, "wardrobes", wardrobeName, wardrobeDescription, wardrobeImage);
           }}
         >
         
 <label htmlFor="wardrobe-image">Imagen de referencia del vestuario</label>
 <input
   id="wardrobe-image"
+  disabled={saving || analyzingWardrobe}
   type="file"
   accept="image/jpeg,image/png,image/webp"
   onChange={(event) => {
@@ -2000,7 +1937,7 @@ const downloadIdentitySheet = async () => {
 <button
   type="button"
   onClick={analyzeWardrobe}
-  disabled={!wardrobeImage || analyzingWardrobe}
+  disabled={saving || !wardrobeImage || analyzingWardrobe}
 >
   {analyzingWardrobe ? "Analizando vestuario..." : "Analizar vestuario"}
 </button>
@@ -2009,9 +1946,11 @@ const downloadIdentitySheet = async () => {
   <p className="description">{wardrobeAnalysisError}</p>
   )}
 
+          <p className="cover-note">Al guardar, la foto seleccionada se conservará como miniatura privada.</p>
           <label htmlFor="wardrobe-name">Nombre del vestuario</label>
           <input
             id="wardrobe-name"
+            disabled={saving}
             value={wardrobeName}
             onChange={(event) => setWardrobeName(event.target.value)}
             placeholder="Ej. Vestido rojo de gala"
@@ -2021,13 +1960,14 @@ const downloadIdentitySheet = async () => {
           <label htmlFor="wardrobe-description">Descripción</label>
           <textarea
             id="wardrobe-description"
+            disabled={saving}
             value={wardrobeDescription}
             onChange={(event) => setWardrobeDescription(event.target.value)}
             placeholder="Prendas, colores, materiales, calzado y accesorios..."
             rows={4}
           />
 
-          <button type="submit" disabled={saving}>
+          <button type="submit" disabled={saving || analyzingWardrobe}>
             {saving ? "Guardando..." : "Guardar vestuario"}
           </button>
         </form>
@@ -2036,14 +1976,9 @@ const downloadIdentitySheet = async () => {
         {wardrobes.length === 0 ? (
           <p>Aún no hay vestuarios guardados.</p>
         ) : (
-          <ul>
-            {wardrobes.map((item) => (
-              <li key={item.id}>
-                <strong>{item.name}</strong>
-                {item.description && <p>{item.description}</p>}
-              </li>
-            ))}
-          </ul>
+          section === "vestuarios" && (
+            <LibraryGrid key={userId} owner={userId} library="wardrobes" items={wardrobes} />
+          )
         )}
       </section>
     
@@ -2054,13 +1989,14 @@ const downloadIdentitySheet = async () => {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void savePose();
+            void saveLibraryItem(event.currentTarget, "poses", poseName, poseDescription, poseImage);
           }}
         >
         
 <label htmlFor="pose-image">Imagen de referencia de la pose</label>
 <input
   id="pose-image"
+  disabled={saving || analyzingPose}
   type="file"
   accept="image/jpeg,image/png,image/webp"
   onChange={(event) => {
@@ -2073,7 +2009,7 @@ const downloadIdentitySheet = async () => {
 <button
   type="button"
   onClick={analyzePose}
-  disabled={!poseImage || analyzingPose}
+  disabled={saving || !poseImage || analyzingPose}
 >
   {analyzingPose ? "Analizando pose..." : "Analizar pose"}
 </button>
@@ -2082,9 +2018,11 @@ const downloadIdentitySheet = async () => {
   <p className="description">{poseAnalysisError}</p>
 )}
 
+          <p className="cover-note">Al guardar, la foto seleccionada se conservará como miniatura privada.</p>
           <label htmlFor="pose-name">Nombre de la pose</label>
           <input
             id="pose-name"
+            disabled={saving}
             value={poseName}
             onChange={(event) => setPoseName(event.target.value)}
             placeholder="Ej. De pie, mirando a cámara"
@@ -2094,13 +2032,14 @@ const downloadIdentitySheet = async () => {
           <label htmlFor="pose-description">Descripción de la pose</label>
           <textarea
             id="pose-description"
+            disabled={saving}
             value={poseDescription}
             onChange={(event) => setPoseDescription(event.target.value)}
             placeholder="Postura corporal, posición de brazos, expresión facial..."
             rows={4}
           />
 
-          <button type="submit" disabled={saving}>
+          <button type="submit" disabled={saving || analyzingPose}>
             {saving ? "Guardando..." : "Guardar pose"}
           </button>
         </form>
@@ -2109,14 +2048,9 @@ const downloadIdentitySheet = async () => {
         {poses.length === 0 ? (
           <p>Aún no hay poses guardadas.</p>
         ) : (
-          <ul>
-            {poses.map((item) => (
-              <li key={item.id}>
-                <strong>{item.name}</strong>
-                {item.description && <p>{item.description}</p>}
-              </li>
-            ))}
-          </ul>
+          section === "poses" && (
+            <LibraryGrid key={userId} owner={userId} library="poses" items={poses} />
+          )
         )}
       </section>
       
@@ -2127,13 +2061,14 @@ const downloadIdentitySheet = async () => {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void saveEnvironment();
+            void saveLibraryItem(event.currentTarget, "environments", environmentName, environmentDescription, environmentImage);
           }}
         >
         
 <label htmlFor="environment-image">Imagen de referencia del entorno</label>
 <input
   id="environment-image"
+  disabled={saving || analyzingEnvironment}
   type="file"
   accept="image/jpeg,image/png,image/webp"
   onChange={(event) => {
@@ -2146,7 +2081,7 @@ const downloadIdentitySheet = async () => {
 <button
   type="button"
   onClick={analyzeEnvironment}
-  disabled={!environmentImage || analyzingEnvironment}
+  disabled={saving || !environmentImage || analyzingEnvironment}
 >
   {analyzingEnvironment
     ? "Analizando entorno..."
@@ -2157,9 +2092,11 @@ const downloadIdentitySheet = async () => {
   <p className="description">{environmentAnalysisError}</p>
 )}
 
+          <p className="cover-note">Al guardar, la foto seleccionada se conservará como miniatura privada.</p>
           <label htmlFor="environment-name">Nombre del ambiente</label>
           <input
             id="environment-name"
+            disabled={saving}
             value={environmentName}
             onChange={(event) => setEnvironmentName(event.target.value)}
             placeholder="Ej. Escalera interior de lujo"
@@ -2169,13 +2106,14 @@ const downloadIdentitySheet = async () => {
           <label htmlFor="environment-description">Descripción del ambiente</label>
           <textarea
             id="environment-description"
+            disabled={saving}
             value={environmentDescription}
             onChange={(event) => setEnvironmentDescription(event.target.value)}
             placeholder="Ubicación, materiales, decoración, atmósfera..."
             rows={4}
           />
 
-          <button type="submit" disabled={saving}>
+          <button type="submit" disabled={saving || analyzingEnvironment}>
             {saving ? "Guardando..." : "Guardar ambiente"}
           </button>
         </form>
@@ -2184,14 +2122,9 @@ const downloadIdentitySheet = async () => {
         {environments.length === 0 ? (
           <p>Aún no hay ambientes guardados.</p>
         ) : (
-          <ul>
-            {environments.map((item) => (
-              <li key={item.id}>
-                <strong>{item.name}</strong>
-                {item.description && <p>{item.description}</p>}
-              </li>
-            ))}
-          </ul>
+          section === "ambientes" && (
+            <LibraryGrid key={userId} owner={userId} library="environments" items={environments} />
+          )
         )}
       </section>
 
