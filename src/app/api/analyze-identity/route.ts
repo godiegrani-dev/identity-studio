@@ -1,4 +1,5 @@
 
+import sharp from "sharp";
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
 
@@ -10,6 +11,29 @@ const openai = new OpenAI({
 });
 
 class ReferenceErrorResponse extends Error {}
+
+function describeBadRequest(error: InstanceType<typeof OpenAI.APIError>) {
+  const code = error.code || error.type || "";
+  const param = error.param ?? "";
+  const index = param.match(/^input(?:\[0\]|\.0)\.content(?:\[(\d+)\]|\.(\d+))/);
+  const n = Number(index?.[1] ?? index?.[2]);
+  const target = n >= 1 && n <= 3 ? `la referencia ${n}` : "una de las referencias";
+  let reason = "OpenAI rechazó la solicitud de análisis.";
+  if (/policy|safety|moderation/.test(code)) {
+    reason = "OpenAI no permitió el análisis por sus políticas de contenido.";
+  } else if (param.startsWith("text.format") || /schema/.test(code)) {
+    reason = "OpenAI rechazó el formato solicitado para los rasgos.";
+  } else if (param === "model" || /model/.test(code)) {
+    reason = "El modelo de análisis no está disponible para esta solicitud.";
+  } else if (/image/.test(code) || index) {
+    reason = `OpenAI no pudo procesar ${target}.`;
+  }
+  // Never expose raw provider messages, signed URLs or input data.
+  const fields = [code, param].filter((value) => /^[a-zA-Z0-9_.[\]-]{1,80}$/.test(value));
+  const id = error.requestID;
+  if (id && /^[a-zA-Z0-9_-]{1,96}$/.test(id)) fields.push(id);
+  return [reason, ["HTTP 400", ...fields].join(" · ")].join(" ");
+}
 
 const fieldsSchema = {
   type: "object",
@@ -123,9 +147,25 @@ export async function POST(request: Request) {
           throw new ReferenceErrorResponse(`La referencia ${index + 1} supera los 10 MB.`);
         }
 
-        return {
-        dataUrl: `data:${contentType};base64,${Buffer.from(buffer).toString("base64")}`,
-        };
+        // Decode the actual pixels. Only the temporary analysis copy is converted.
+        try {
+          const source = sharp(Buffer.from(buffer), { limitInputPixels: 64000000 });
+          const meta = await source.metadata();
+          if (!["jpeg", "png", "webp"].includes(meta.format) || (meta.pages ?? 1) > 1) {
+            throw new Error("unsupported_reference");
+          }
+          const jpeg = await source
+            .autoOrient()
+            .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
+            .flatten({ background: "#fff" })
+            .jpeg({ quality: 92 })
+            .toBuffer();
+          return { dataUrl: `data:image/jpeg;base64,${jpeg.toString("base64")}` };
+        } catch {
+          throw new ReferenceErrorResponse(
+            `No se pudo leer la referencia ${index + 1}. Usa una foto fija JPEG, PNG o WebP de hasta 64 megapíxeles.`
+          );
+        }
       })
     );
 
@@ -184,7 +224,7 @@ export async function POST(request: Request) {
     if (error instanceof OpenAI.APIError) {
       console.error("Error de análisis", error.status, error.code, error.requestID);
       const messages: Record<number, string> = {
-        400: "OpenAI rechazó la solicitud de análisis. Revisa las fotos y el formato.",
+        400: describeBadRequest(error),
         401: "OpenAI no aceptó la clave configurada para este despliegue.",
         403: "El proyecto de OpenAI no tiene permiso para realizar este análisis.",
         404: "El modelo de análisis no está disponible para este proyecto.",
