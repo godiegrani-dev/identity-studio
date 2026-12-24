@@ -222,14 +222,9 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [analyzingIdentity, setAnalyzingIdentity] = useState(false);
-  const [analyzedVisualDna, setAnalyzedVisualDna] = useState<null | {
-  face: string;
-  hairEyes: string;
-  physique: string;
-  distinctiveFeatures: string;
-  identityLock: string;
-}>(null);
-  
+  const [analysisError, setAnalysisError] = useState("");
+  const [analysisReady, setAnalysisReady] = useState(false);
+
 async function saveWardrobe() {
   if (!supabase || !userId) {
     setMessage("Inicia sesión para guardar el vestuario.");
@@ -624,29 +619,38 @@ visualDna?.identityLock
 }
 
 async function analyzeIdentity() {
-  if (savedImages.length === 0) {
-    setMessage("Esta identidad no tiene fotografías de referencia cargadas.");
-    return;
-  }
+  const client = supabase;
+  const paths = selectedIdentity?.profile_json?.images?.slice(0, 3) ?? [];
+  if (!client || !paths.length || analyzingIdentity) return;
 
   setAnalyzingIdentity(true);
+  setAnalysisReady(false);
+  setAnalysisError("");
   setMessage("");
 
   try {
+    const bucket = client.storage.from("identity-references");
+    const referenceImages = await Promise.all(
+      paths.map(async (path, index) => {
+        const { data, error } = await bucket.createSignedUrl(path, 3600);
+        if (error || !data?.signedUrl) {
+          throw new Error(`No se pudo acceder a la referencia ${index + 1}. Revisa tu sesión y la fotografía guardada.`);
+        }
+        return data.signedUrl;
+      })
+    );
+
     const response = await fetch("/api/analyze-identity", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        referenceImages: savedImages.slice(0, 3).map((image) => image.url),
-      }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ referenceImages }),
     });
 
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || "No se pudo analizar la identidad.");
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) {
+      throw new Error(data?.error || (response.status === 504
+        ? "El análisis tardó demasiado. Inténtalo de nuevo."
+        : `El análisis no devolvió una respuesta válida (HTTP ${response.status}).`));
     }
 
     const visualDna = data.visualDna;
@@ -662,20 +666,20 @@ async function analyzeIdentity() {
       throw new Error("La respuesta de la IA no contiene todos los campos esperados.");
     }
 
-    setAnalyzedVisualDna(visualDna);
+    if (!Object.values(visualDna).some((value) => typeof value === "string" && value.trim())) {
+      throw new Error("No se detectaron rasgos visibles. Revisa las referencias.");
+    }
+    setAnalysisReady(true);
     setEditFace(visualDna.face);
     setEditHairEyes(visualDna.hairEyes);
     setEditPhysique(visualDna.physique);
     setEditDistinctiveFeatures(visualDna.distinctiveFeatures);
     setEditIdentityLock(visualDna.identityLock);
 
-    setMessage("Ficha visual generada. Revisa los campos antes de guardar.");
   } catch (error) {
-    setMessage(
-      error instanceof Error
-        ? error.message
-        : "No se pudo analizar la identidad."
-    );
+    setAnalysisError(error instanceof Error && !(error instanceof TypeError)
+      ? error.message
+      : "No se pudo conectar con el servicio de análisis. Revisa tu conexión.");
   } finally {
     setAnalyzingIdentity(false);
   }
@@ -2600,7 +2604,11 @@ const downloadIdentitySheet = async () => {
           <button
             type="button"
             className="detail-back"
-            onClick={() => setSelectedIdentity(null)}
+            disabled={analyzingIdentity || savingEdits}
+            onClick={() => {
+              setEditing(false);
+              setSelectedIdentity(null);
+            }}
           >
             ← Volver a mis identidades
           </button>
@@ -2626,7 +2634,10 @@ const downloadIdentitySheet = async () => {
 <div className="identity-actions">
   <button
     type="button"
+    disabled={analyzingIdentity || savingEdits}
     onClick={() => {
+      setAnalysisError("");
+      setAnalysisReady(false);
       setEditName(selectedIdentity.name);
       setEditScene(
         selectedIdentity.profile_json?.scene ?? "Editorial elegante"
@@ -2703,7 +2714,7 @@ const downloadIdentitySheet = async () => {
 <button
   type="button"
   className="button"
-  disabled={analyzingIdentity || loadingImages || savedImages.length === 0}
+  disabled={analyzingIdentity || savingEdits || !selectedIdentity.profile_json?.images?.length}
   onClick={analyzeIdentity}
 >
   {analyzingIdentity
@@ -2711,11 +2722,17 @@ const downloadIdentitySheet = async () => {
     : "Analizar referencias"}
 </button>
 
-{analyzedVisualDna && (
-  <p className="description">
+{analysisError ? (
+  <p role="alert" style={{ color: "#982d22", marginTop: "12px" }}>{analysisError}</p>
+) : !selectedIdentity.profile_json?.images?.length ? (
+  <p className="description">Guarda al menos una fotografía antes de analizar.</p>
+) : analysisReady ? (
+  <p role="status" className="description">
     Revisa los rasgos detectados en los campos siguientes. Para conservarlos,
-    pulsa después el botón de guardar cambios de la identidad.
+    pulsa «Guardar cambios».
   </p>
+) : (
+  <p className="description">Se analizarán hasta tres fotos originales guardadas.</p>
 )} 
     
 <label htmlFor="dna-face">Rostro e identidad</label>
@@ -2795,13 +2812,14 @@ const downloadIdentitySheet = async () => {
 <button
   type="button"
   onClick={saveIdentityEdits}
-  disabled={savingEdits}
+  disabled={savingEdits || analyzingIdentity}
 >
   {savingEdits ? "Guardando cambios..." : "Guardar cambios"}
 </button>
 
     <button
       type="button"
+      disabled={analyzingIdentity || savingEdits}
       onClick={() => {
         setEditing(false);
         setExtraReferences([]);
@@ -2816,6 +2834,7 @@ const downloadIdentitySheet = async () => {
 <button
   type="button"
   className="delete-identity-button"
+  disabled={analyzingIdentity || savingEdits}
   onClick={deleteIdentity}
 >
   Eliminar identidad
@@ -3432,4 +3451,3 @@ const downloadIdentitySheet = async () => {
     </main>
   );
 }
-
