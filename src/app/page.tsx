@@ -199,8 +199,6 @@ export default function Home() {
   const [savedImages, setSavedImages] = useState<SavedImage[]>([]);
   const [loadingImages, setLoadingImages] = useState(false);
   const [identityName, setIdentityName] = useState("");
-  const [scene, setScene] = useState("Editorial elegante");
-  const [pose, setPose] = useState("De pie, desenfadada");
   const [references, setReferences] = useState<ReferenceImage[]>([]);
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
@@ -1485,8 +1483,8 @@ async function saveIdentityEdits() {
 
     const updatedProfile = {
     ...selectedIdentity.profile_json,
-    scene: editScene,
-    pose: editPose,
+    scene: editScene || undefined,
+    pose: editPose || undefined,
     images: [...currentPaths, ...uploadedPaths],
     visualDna: {
     ...selectedIdentity.profile_json?.visualDna,
@@ -1685,8 +1683,6 @@ async function deleteIdentity() {
           owner_id: userId,
           name,
           profile_json: {
-            scene,
-            pose,
             images: [],
           },
         })
@@ -1717,8 +1713,6 @@ async function deleteIdentity() {
         .from("identities")
         .update({
           profile_json: {
-            scene,
-            pose,
             images: uploadedPaths,
           },
         })
@@ -1729,8 +1723,6 @@ async function deleteIdentity() {
       const savedIdentity: Identity = {
         ...created,
         profile_json: {
-          scene,
-          pose,
           images: uploadedPaths,
         },
       };
@@ -2584,10 +2576,10 @@ const downloadIdentitySheet = async () => {
       setAnalysisReady(false);
       setEditName(selectedIdentity.name);
       setEditScene(
-        selectedIdentity.profile_json?.scene ?? "Editorial elegante"
+        selectedIdentity.profile_json?.scene ?? ""
       );
       setEditPose(
-        selectedIdentity.profile_json?.pose ?? "De pie, desenfadada"
+        selectedIdentity.profile_json?.pose ?? ""
       );
       setEditFace(selectedIdentity.profile_json?.visualDna?.face ?? "");
       setEditHairEyes(
@@ -2629,6 +2621,7 @@ const downloadIdentitySheet = async () => {
       value={editScene}
       onChange={(event) => setEditScene(event.target.value)}
     >
+      <option value="">Sin especificar</option>
       <option>Editorial elegante</option>
       <option>Moda urbana</option>
       <option>Retrato cinematográfico</option>
@@ -2642,6 +2635,7 @@ const downloadIdentitySheet = async () => {
       value={editPose}
       onChange={(event) => setEditPose(event.target.value)}
     >
+      <option value="">Sin especificar</option>
       <option>De pie, desenfadada</option>
       <option>Sentada con elegancia</option>
       <option>Caminando</option>
@@ -3140,33 +3134,6 @@ const downloadIdentitySheet = async () => {
                 ))}
               </div>
             </div>
-
-            <label htmlFor="scene">Estilo de escena</label>
-            <select
-              id="scene"
-              value={scene}
-              onChange={(event) => setScene(event.target.value)}
-            >
-              <option>Editorial elegante</option>
-              <option>Moda urbana</option>
-              <option>Retrato cinematográfico</option>
-              <option>Estilo de vida mediterráneo</option>
-              <option>Fantasía realista</option>
-            </select>
-
-            <label htmlFor="pose">Pose o actitud</label>
-            <select
-              id="pose"
-              value={pose}
-              onChange={(event) => setPose(event.target.value)}
-            >
-              <option>De pie, desenfadada</option>
-              <option>Sentada con elegancia</option>
-              <option>Caminando</option>
-              <option>Sonriendo a la cámara</option>
-              <option>Actitud rockera</option>
-              <option>Pose editorial dinámica</option>
-            </select>
 
             <button
               type="button"
