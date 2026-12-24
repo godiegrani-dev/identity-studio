@@ -58,6 +58,64 @@ function sceneReferencePaths(identity: Identity, views: { id: string }[]) {
   return [...originals.slice(0, 12 - approved.size), ...approved].slice(0, 12);
 }
 
+const destinations = [
+  { key: "identidades", title: "Identidades", hint: "Perfiles, referencias y fichas visuales" },
+  { key: "escenas", title: "Crear escena", hint: "Combina una identidad, vestuario, pose y ambiente" },
+  { key: "galeria", title: "Galería", hint: "Imágenes y prompts por identidad" },
+  { key: "vestuarios", title: "Vestuarios", hint: "conjunto", icon: "M9 6a3 3 0 1 1 3 3v2L2 18v1h20v-1l-10-7" },
+  { key: "poses", title: "Poses", hint: "pose", icon: "M14 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0M4 6l8 3 8-3M12 9l-1 6-5 6m5-6 6 2 1 5" },
+  { key: "ambientes", title: "Ambientes", hint: "ambiente", icon: "M2 20l7-10 4 6 3-4 6 8H2ZM19 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0" },
+] as const;
+
+type Section = "inicio" | (typeof destinations)[number]["key"];
+
+function Cover({ section }: { section: Section }) {
+  return (
+    <svg className="studio-cover" viewBox="0 0 360 160" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+      {section === "identidades" ? (
+        <>
+          <rect width="360" height="160" fill="#dfb799"/>
+          <circle cx="193" cy="94" r="85" fill="#f6dcc0"/>
+          <path fill="#86503e" d="M35 170Q42 130 104 110T139 40Q157 0 197 21L200 125L157 170Z"/>
+          <path fill="#402d29" d="M78 168Q92 123 138 113Q156 106 150 91C104 47 143 8 179 12C209 13 229 27 229 55L242 76Q243 79 232 80L234 87L229 90L232 93L228 98Q231 114 207 107Q196 137 267 164Z"/>
+          <path d="M213 29Q167 36 176 80T126 135M224 57Q212 53 203 61M209 66l11 2 5-3M206 107Q192 102 185 91M169 63Q153 57 163 79L172 82M176 16Q117 47 150 87" stroke="#d5a589" fill="none"/>
+          <circle cx="169" cy="91" r="10" stroke="#f5cd8f" strokeWidth="2" fill="none"/>
+        </>
+      ) : section === "escenas" ? (
+        <>
+          <rect width="360" height="160" fill="#434c41"/>
+          <path fill="#222f2a" d="M0 0h204L21 160H0zM360 0v160H240Z"/>
+          <path fill="#c79568" d="M99 160V91a81 81 0 0 1 162 0v69Z"/>
+          <path fill="#f3d9b4" d="M111 160V91a75 75 0 0 1 150 0v69Z"/>
+          <circle cx="209" cy="68" r="23" fill="#d87a4e"/>
+          <path fill="#a69d77" d="M111 86q25-14 59 3t91-5v76H111Z"/>
+          <path fill="#607465" d="M111 111q40-2 73-15t77-28v92H111Z"/>
+          <path fill="#283d36" d="M111 105q39-14 150 35v20H111Z"/>
+          <path stroke="#ffe4b7" fill="none" d="M25 38V19h20m270 0h20v19M25 122v19h20m270 0h20v-19"/>
+        </>
+      ) : (
+        <>
+          <rect width="360" height="160" fill="#c3c6b7"/>
+          <path fill="#a0a996" d="M0 160L213 0h147v160Z"/>
+          <g transform="rotate(-13 150 80)">
+            <rect x="83" y="22" width="122" height="139" fill="#f6efdc"/>
+            <path fill="#894e36" d="M91 30h106v107H91z"/>
+            <circle cx="127" cy="65" r="22" fill="#f1c794"/>
+            <path fill="#cc845b" d="M91 98l106-39v78H91Z"/>
+          </g>
+          <g transform="rotate(10 211 80)">
+            <rect x="157" y="9" width="119" height="139" fill="#fff9ec"/>
+            <path fill="#34433a" d="M165 17h103v109H165z"/>
+            <circle cx="222" cy="63" r="31" fill="#c3c6af"/>
+            <path fill="#dfaa79" d="M165 126V94l103-55v87Z"/>
+            <path fill="#794734" d="M165 126V75q41 3 103 51Z"/>
+          </g>
+        </>
+      )}
+    </svg>
+  );
+}
+
 export default function Home() {
   const router = useRouter();
   const [userId, setUserId] = useState("");
@@ -83,7 +141,9 @@ export default function Home() {
   const [selectedPoseId, setSelectedPoseId] = useState("");
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState("");
   const [selectedIdentityId, setSelectedIdentityId] = useState("");
-  const [showIdentityGallery, setShowIdentityGallery] = useState(false);
+  const [section, setSection] = useState<Section>("inicio");
+  const [galleryId, setGalleryId] = useState("");
+  const galleryIdentity = identities.find((item) => item.id === galleryId);
   const [expandedGeneration, setExpandedGeneration] = useState<{
   image: string;
   prompt: string;
@@ -134,7 +194,7 @@ export default function Home() {
     (item) => item.identityId === selectedIdentityId
   );
   const identityHistory = generationHistory.filter(
-    (item) => item.identityId === selectedIdentity?.id
+    (item) => item.identityId === galleryId
   );
   const [savedImages, setSavedImages] = useState<SavedImage[]>([]);
   const [loadingImages, setLoadingImages] = useState(false);
@@ -1072,14 +1132,26 @@ if (wardrobesResult.error || posesResult.error || environmentsResult.error) {
     };
   }, [selectedIdentity]);
 
-useEffect(() => {
-  if (userId) {
-    void loadGenerationHistory();
-  } else {
-    setGenerationHistory([]);
-  }
-}, [userId]);
-  
+  useEffect(() => {
+    function navigate() {
+      const key = window.location.hash.slice(1);
+      setSection(destinations.find((entry) => entry.key === key)?.key ?? "inicio");
+      setShowLargeImage(false);
+      setExpandedImage("");
+      setMessage("");
+      window.scrollTo(0, 0);
+    }
+    navigate();
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+
+  useEffect(() => {
+    if (section !== "galeria" || !galleryIdentity || !userId) return;
+    let active = true;
+    void loadGenerationHistory(galleryIdentity.id, () => active);
+    return () => { active = false; };
+  }, [section, galleryIdentity, userId]);
 async function loadSavedSheetImages() {
   if (!supabase || !selectedIdentity) {
     setSavedSheetImages([]);
@@ -1112,13 +1184,12 @@ async function loadSavedSheetImages() {
   );
 }
 
-async function loadGenerationHistory() {
-  if (!supabase || !userId || !selectedIdentity) {
+async function loadGenerationHistory(identityId: string, active: () => boolean) {
+  if (!supabase || !userId) {
     setGenerationHistory([]);
     return;
   }
 
-  const identityId = selectedIdentity.id;
   setLoadingHistory(true);
 
   try {
@@ -1150,6 +1221,7 @@ async function loadGenerationHistory() {
       })
     );
 
+    if (!active()) return;
     setGenerationHistory(
       results.filter(
         (
@@ -1164,10 +1236,11 @@ async function loadGenerationHistory() {
       )
     );
   } catch (error) {
+    if (!active()) return;
     console.error("Error cargando el historial:", error);
     setMessage("No se pudo cargar el historial de imágenes.");
   } finally {
-    setLoadingHistory(false);
+    if (active()) setLoadingHistory(false);
   }
 }
 
@@ -1208,7 +1281,7 @@ async function deleteGeneration(item: {
   prompt: string;
   createdAt: string;
 }) {
-  if (!supabase || !userId || !selectedIdentity) {
+  if (!supabase || !userId || !galleryIdentity) {
     setMessage("No se puede eliminar la imagen en este momento.");
     return;
   }
@@ -1225,7 +1298,7 @@ async function deleteGeneration(item: {
       .select("id, image_path")
       .eq("id", item.id)
       .eq("owner_id", userId)
-      .eq("identity_id", selectedIdentity.id)
+      .eq("identity_id", galleryIdentity.id)
       .single();
 
     if (readError) throw readError;
@@ -1236,7 +1309,7 @@ async function deleteGeneration(item: {
       .delete()
       .eq("id", item.id)
       .eq("owner_id", userId)
-      .eq("identity_id", selectedIdentity.id);
+      .eq("identity_id", galleryIdentity.id);
 
     if (deleteError) throw deleteError;
 
@@ -1876,18 +1949,65 @@ const downloadIdentitySheet = async () => {
   }
 };
 
+  const counts = { vestuarios: wardrobes.length, poses: poses.length, ambientes: environments.length };
+  const current = destinations.find((entry) => entry.key === section);
+
   return (
-    <main className="studio">
+    <main className="studio studio-app">
       <header className="topbar">
-        <div className="brand-mark">?</div>
-        <div>
+        <a className="studio-logo" href="#inicio" aria-label="Identity Studio, ir al inicio">
+          <span className="brand-mark" aria-hidden="true">IS</span>
           <h1>IDENTITY STUDIO</h1>
-          <p>Tu espacio creativo privado</p>
-        </div>
-        <button type="button" onClick={signOut}>Salir</button>
+        </a>
+        <button type="button" className="studio-exit" onClick={signOut}>Salir</button>
       </header>
 
-      <section className="library-section">
+      {loading ? <p role="status">Cargando tu espacio…</p> : (
+        <>
+          {current ? (
+            <nav className="studio-nav" aria-label="Secciones">
+              <a href="#inicio">← Inicio</a>
+              <select aria-label="Cambiar de sección" value={section}
+                onChange={(event) => { window.location.hash = event.target.value; }}>
+                {destinations.map(({ key, title }) => <option key={key} value={key}>{title}</option>)}
+              </select>
+            </nav>
+          ) : (
+            <section className="studio-home">
+              <h2>Tu estudio</h2>
+              <nav className="studio-cards" aria-label="Herramientas">
+                {destinations.map(({ key, title, hint }) => key in counts ? null : (
+                  <a key={key} href={`#${key}`}>
+                    <Cover section={key} />
+                    <div>
+                      <span className="card-arrow" aria-hidden="true">↗</span>
+                      <h3>{title}</h3>
+                      <p>{hint}</p>
+                    </div>
+                  </a>
+                ))}
+              </nav>
+              <h3 className="library-heading">Bibliotecas</h3>
+              <nav className="studio-cards libraries" aria-label="Bibliotecas">
+                {destinations.map((entry) => {
+                  if (!("icon" in entry)) return null;
+                  const count = counts[entry.key];
+                  return (
+                    <a key={entry.key} href={`#${entry.key}`}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round"><path d={entry.icon}/></svg>
+                      <div>
+                        <strong>{entry.title}</strong>
+                        <p>{count} {entry.hint}{count === 1 ? "" : "s"}</p>
+                      </div>
+                      <span aria-hidden="true">→</span>
+                    </a>
+                  );
+                })}
+              </nav>
+            </section>
+          )}
+          {message && <p className="studio-message" role="status">{message}</p>}
+      <section hidden={section !== "vestuarios"} className="library-section">
         <h2>Biblioteca de vestuarios</h2>
         <p>Guarda conjuntos para reutilizarlos en futuras escenas.</p>
 
@@ -1960,7 +2080,7 @@ const downloadIdentitySheet = async () => {
         )}
       </section>
     
-       <section className="library-section">
+       <section hidden={section !== "poses"} className="library-section">
         <h2>Biblioteca de poses</h2>
         <p>Guarda poses y expresiones para reutilizarlas en distintas escenas.</p>
 
@@ -2033,7 +2153,7 @@ const downloadIdentitySheet = async () => {
         )}
       </section>
       
-      <section className="library-section">
+      <section hidden={section !== "ambientes"} className="library-section">
         <h2>Biblioteca de ambientes</h2>
         <p>Guarda escenarios para reutilizarlos en distintas escenas.</p>
 
@@ -2108,13 +2228,7 @@ const downloadIdentitySheet = async () => {
         )}
       </section>
 
-      <section className="welcome">
-        <p className="eyebrow">TU ARCHIVO CREATIVO</p>
-        <h2>Identidades que permanecen.</h2>
-        <p>Organiza tus referencias y prepara nuevas escenas visuales.</p>
-      </section>
-
-      <section className="scene-combiner">
+      <section hidden={section !== "escenas"} className="scene-combiner">
         <h2>Combinador de escenas</h2>
        
         <div className="scene-fields">
@@ -2325,112 +2439,170 @@ const downloadIdentitySheet = async () => {
             )}
           </div>
         )}
-
-{showLargeImage && (
+      </section>
+      {section === "galeria" && (
+        <section className="panel studio-gallery">
+          <h2>Galería</h2>
+          {identities.length === 0 ? (
+            <a href="#identidades">Crea tu primera identidad</a>
+          ) : (
+            <>
+              <label htmlFor="gallery-identity">Ver imágenes de</label>
+              <select id="gallery-identity" value={galleryIdentity?.id ?? ""}
+                onChange={(event) => {
+                  setGalleryId(event.target.value);
+                  setMessage("");
+                }}>
+                <option value="">Selecciona una identidad</option>
+                {identities.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </>
+          )}
+          {galleryIdentity && (
+            <div style={{ marginTop: "16px" }}>
+              {loadingHistory ? (
+                <p className="description">Cargando imágenes...</p>
+              ) : identityHistory.length === 0 ? (
+                <p className="description">
+                  Esta identidad todavía no tiene generaciones guardadas.
+                </p>
+              ) : (
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(min(150px, 100%), 1fr))",
+                    gap: "12px",
+                  }}
+                >
+                
+{identityHistory.map((item) => (
   <div
-    onClick={() => setShowLargeImage(false)}
+    key={item.id}
     style={{
-      position: "fixed",
-      inset: 0,
-      zIndex: 9999,
-      background: "rgba(0, 0, 0, 0.92)",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: "20px",
-      cursor: "zoom-out",
+      minWidth: 0,
+      maxWidth: "180px",
     }}
   >
     <div
-      onClick={(event) => event.stopPropagation()}
       style={{
         position: "relative",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        maxWidth: "95vw",
-        maxHeight: "95vh",
+        width: "100%",
       }}
     >
+
+<button
+  type="button"
+  onClick={() => {
+    setExpandedImage(item.image);
+    setShowLargeImage(true);
+  }}
+  aria-label="Ampliar imagen generada"
+  style={{
+    display: "block",
+    width: "100%",
+    padding: 0,
+    margin: 0,
+    border: "none",
+    background: "transparent",
+    cursor: "zoom-in",
+  }}
+>
+  <img
+    src={item.image}
+    alt={`Generación de ${galleryIdentity.name}`}
+    style={{
+      display: "block",
+      width: "100%",
+      aspectRatio: "3 / 4",
+      objectFit: "cover",
+      borderRadius: "8px",
+    }}
+  />
+</button>
+
       <button
         type="button"
-        onClick={() => setShowLargeImage(false)}
-        aria-label="Cerrar imagen"
+        aria-label="Eliminar generación"
+        title="Eliminar imagen"
+        onClick={() => void deleteGeneration(item)}
         style={{
           position: "absolute",
-          top: "10px",
-          right: "10px",
-          zIndex: 2,
-          width: "36px",
-          height: "36px",
+          top: "5px",
+          right: "5px",
+          width: "26px",
+          height: "26px",
+          padding: 0,
           border: "none",
           borderRadius: "50%",
           background: "#b42318",
           color: "#ffffff",
-          fontSize: "24px",
+          fontSize: "19px",
+          fontWeight: "bold",
+          lineHeight: 1,
           cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
         }}
       >
         ×
       </button>
+    </div>
 
-      <img
-        src={expandedImage}
-        alt="Imagen generada ampliada"
+
+    <p className="description">
+      {new Date(item.createdAt).toLocaleString("es-MX")}
+    </p>
+
+<button
+  type="button"
+  onClick={() => void downloadGeneration(item)}
+  style={{
+    margin: "4px 0 10px",
+    padding: "6px 10px",
+    border: "none",
+    borderRadius: "6px",
+    background: "#292820",
+    color: "#ffffff",
+    fontSize: "12px",
+    cursor: "pointer",
+  }}
+>
+  Descargar
+</button>
+
+    <details>
+
+      <summary>Ver prompt</summary>
+      <p
         style={{
-          display: "block",
-          maxWidth: "95vw",
-          maxHeight: "85vh",
-          objectFit: "contain",
-          borderRadius: "12px",
-        }}
-      />
-
-      <button
-        type="button"     
-        onClick={() => {
-          const item = generationHistory.find(
-          (entry) => entry.image === expandedImage
-          );
-
-          if (item) {
-        void downloadGeneration(item);
-        }
-      }}
-
-        style={{
-          marginTop: "12px",
-          padding: "10px 18px",
-          border: "none",
-          borderRadius: "8px",
-          background: "#ffffff",
-          color: "#222222",
-          fontSize: "14px",
-          fontWeight: "bold",
-          cursor: "pointer",
+          whiteSpace: "pre-wrap",
+          overflowWrap: "anywhere",
+          fontSize: "12px",
         }}
       >
-        ? Descargar imagen
-      </button>
-    </div>
+        {item.prompt}
+      </p>
+    </details>
   </div>
-)}
-  
-  
-      </section>
+))}
 
-      {loading ? (
-        <section className="panel">
-          <p>Cargando tu espacio...</p>
+                </div>
+              )}
+            </div>
+          )}
         </section>
-      ) : selectedIdentity ? (
+      )}
+
+      <div hidden={section !== "identidades"}>
+      {selectedIdentity ? (
         <section className="panel identity-detail">
           <button
             type="button"
             className="detail-back"
             onClick={() => setSelectedIdentity(null)}
           >
-            ? Volver a mis identidades
+            ← Volver a mis identidades
           </button>
 
           <p className="eyebrow">FICHA DE IDENTIDAD</p>
@@ -2649,13 +2821,53 @@ const downloadIdentitySheet = async () => {
   Eliminar identidad
 </button>
 
+          <a className="gallery-link" href="#galeria" onClick={() => setGalleryId(selectedIdentity.id)}>
+            Ver galería de {selectedIdentity.name} →
+          </a>
           <h3>Fotografías de referencia</h3>
+          {loadingImages ? (
+            <p>Cargando fotografías privadas...</p>
+          ) : savedImages.length > 0 ? (
+            <div className="reference-grid saved-reference-grid">
+              {savedImages.map((image, index) => (
+                <div className="reference-card" key={image.path}>
+                  <a
+                    href={image.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Abrir fotografía ${index + 1}`}
+                  >
+                    <img
+                      src={image.url}
+                      alt={`Referencia ${index + 1} de ${selectedIdentity.name}`}
+                    />
+                  </a>
+                  <span>Referencia {index + 1}</span>              
+                  <button
+                  type="button"
+                  className="remove-reference"
+                  aria-label="Eliminar fotografía"
+                  title="Eliminar fotografía"
+                  onClick={() => deleteReference(image.path)}
+                  >
+                  ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="description">
+              No se pudieron cargar las fotografías. Comprueba que los archivos
+              existan y que tu cuenta tenga permiso para leerlos.
+            </p>
+          )}
+          
 
 <div className="master-prompt-section">
   <h3>Ficha visual</h3>
   <p className="description">
     Genera ocho tomas de referencia de esta identidad. Revisa cada imagen
-    antes de aprobarla; las imágenes aprobadas aún no se guardan en Supabase.
+    antes de aprobarla y guardarla en tu ficha.
   </p>
 
   <label htmlFor="sheet-view">Toma que deseas generar</label>
@@ -2929,36 +3141,36 @@ const downloadIdentitySheet = async () => {
     Cambia los elementos de la escena sin modificar el ADN visual guardado.
   </p>
 
-  <label htmlFor="scene-wardrobe">Vestuario y calzado</label>
+  <label htmlFor="profile-wardrobe">Vestuario y calzado</label>
   <textarea
-    id="scene-wardrobe"
+    id="profile-wardrobe"
     rows={3}
     value={sceneWardrobe}
     onChange={(event) => setSceneWardrobe(event.target.value)}
     placeholder="Ej. Vestido negro de satén y tacones elegantes..."
   />
 
-  <label htmlFor="scene-pose">Pose, expresión y acción</label>
+  <label htmlFor="profile-pose">Pose, expresión y acción</label>
   <textarea
-    id="scene-pose"
+    id="profile-pose"
     rows={3}
     value={scenePose}
     onChange={(event) => setScenePose(event.target.value)}
     placeholder="Ej. De pie, sonriendo a la cámara, con una mano en la cintura..."
   />
 
-  <label htmlFor="scene-environment">Escenario y entorno</label>
+  <label htmlFor="profile-environment">Escenario y entorno</label>
   <textarea
-    id="scene-environment"
+    id="profile-environment"
     rows={3}
     value={sceneEnvironment}
     onChange={(event) => setSceneEnvironment(event.target.value)}
     placeholder="Ej. Suite de hotel de lujo con ventanales y vistas a la ciudad..."
   />
 
-  <label htmlFor="scene-lighting">Iluminación y encuadre</label>
+  <label htmlFor="profile-lighting">Iluminación y encuadre</label>
   <textarea
-    id="scene-lighting"
+    id="profile-lighting"
     rows={3}
     value={sceneLighting}
     onChange={(event) => setSceneLighting(event.target.value)}
@@ -2998,196 +3210,6 @@ const downloadIdentitySheet = async () => {
   )}
 </div>
 
-          {loadingImages ? (
-            <p>Cargando fotografías privadas...</p>
-          ) : savedImages.length > 0 ? (
-            <div className="reference-grid saved-reference-grid">
-              {savedImages.map((image, index) => (
-                <div className="reference-card" key={image.path}>
-                  <a
-                    href={image.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    aria-label={`Abrir fotografía ${index + 1}`}
-                  >
-                    <img
-                      src={image.url}
-                      alt={`Referencia ${index + 1} de ${selectedIdentity.name}`}
-                    />
-                  </a>
-                  <span>Referencia {index + 1}</span>              
-                  <button
-                  type="button"
-                  className="remove-reference"
-                  aria-label="Eliminar fotografía"
-                  title="Eliminar fotografía"
-                  onClick={() => deleteReference(image.path)}
-                  >
-                  ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="description">
-              No se pudieron cargar las fotografías. Comprueba que los archivos
-              existan y que tu cuenta tenga permiso para leerlos.
-            </p>
-          )}
-          
-        <div className="master-prompt-section">
-          <h3>??? Galería de generaciones</h3>
-          <p className="description">
-            Imágenes generadas con esta identidad. El historial permanece
-            guardado aunque recargues la página.
-          </p>
-
-          <button
-            type="button"
-            onClick={() => {
-              setShowIdentityGallery((current) => !current);
-              if (!showIdentityGallery) {
-                void loadGenerationHistory();
-              }
-            }}
-          >
-            {showIdentityGallery ? "Ocultar galería" : "??? Ver galería"}
-          </button>
-
-          {showIdentityGallery && (
-            <div style={{ marginTop: "16px" }}>
-              {loadingHistory ? (
-                <p className="description">Cargando imágenes...</p>
-              ) : identityHistory.length === 0 ? (
-                <p className="description">
-                  Esta identidad todavía no tiene generaciones guardadas.
-                </p>
-              ) : (
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-                    gap: "12px",
-                  }}
-                >
-                
-{identityHistory.map((item) => (
-  <div
-    key={item.id}
-    style={{
-      minWidth: 0,
-      maxWidth: "180px",
-    }}
-  >
-    <div
-      style={{
-        position: "relative",
-        width: "100%",
-      }}
-    >
-
-<button
-  type="button"
-  onClick={() => {
-    setExpandedImage(item.image);
-    setShowLargeImage(true);
-  }}
-  aria-label="Ampliar imagen generada"
-  style={{
-    display: "block",
-    width: "100%",
-    padding: 0,
-    margin: 0,
-    border: "none",
-    background: "transparent",
-    cursor: "zoom-in",
-  }}
->
-  <img
-    src={item.image}
-    alt={`Generación de ${selectedIdentity.name}`}
-    style={{
-      display: "block",
-      width: "100%",
-      aspectRatio: "3 / 4",
-      objectFit: "cover",
-      borderRadius: "8px",
-    }}
-  />
-</button>
-
-      <button
-        type="button"
-        aria-label="Eliminar generación"
-        title="Eliminar imagen"
-        onClick={() => void deleteGeneration(item)}
-        style={{
-          position: "absolute",
-          top: "5px",
-          right: "5px",
-          width: "26px",
-          height: "26px",
-          padding: 0,
-          border: "none",
-          borderRadius: "50%",
-          background: "#b42318",
-          color: "#ffffff",
-          fontSize: "19px",
-          fontWeight: "bold",
-          lineHeight: 1,
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        ×
-      </button>
-    </div>
-
-
-    <p className="description">
-      {new Date(item.createdAt).toLocaleString("es-MX")}
-    </p>
-
-<button
-  type="button"
-  onClick={() => void downloadGeneration(item)}
-  style={{
-    margin: "4px 0 10px",
-    padding: "6px 10px",
-    border: "none",
-    borderRadius: "6px",
-    background: "#292820",
-    color: "#ffffff",
-    fontSize: "12px",
-    cursor: "pointer",
-  }}
->
-  ? Descargar
-</button>
-
-    <details>
-
-      <summary>Ver prompt</summary>
-      <p
-        style={{
-          whiteSpace: "pre-wrap",
-          overflowWrap: "anywhere",
-          fontSize: "12px",
-        }}
-      >
-        {item.prompt}
-      </p>
-    </details>
-  </div>
-))}
-
-                </div>
-              )}
-            </div>
-          )}
-        </div>
         </section>
       ) : (
         <section className="workspace">
@@ -3274,9 +3296,6 @@ const downloadIdentitySheet = async () => {
               {saving ? "Guardando..." : "Guardar identidad"}
             </button>
 
-            {message && (
-              <p className="description" role="status">{message}</p>
-            )}
           </article>
 
           <article className="panel">
@@ -3309,7 +3328,7 @@ const downloadIdentitySheet = async () => {
                         {new Date(identity.created_at).toLocaleDateString("es-MX")}
                       </span>
                     </span>
-                    <span aria-hidden="true">?</span>
+                    <span aria-hidden="true">→</span>
                   </button>
                 ))}
               </div>
@@ -3317,6 +3336,100 @@ const downloadIdentitySheet = async () => {
           </article>
         </section>
       )}
+      </div>
+
+{showLargeImage && (
+  <div
+    onClick={() => setShowLargeImage(false)}
+    style={{
+      position: "fixed",
+      inset: 0,
+      zIndex: 9999,
+      background: "rgba(0, 0, 0, 0.92)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "20px",
+      cursor: "zoom-out",
+    }}
+  >
+    <div
+      onClick={(event) => event.stopPropagation()}
+      style={{
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        maxWidth: "95vw",
+        maxHeight: "95vh",
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => setShowLargeImage(false)}
+        aria-label="Cerrar imagen"
+        style={{
+          position: "absolute",
+          top: "10px",
+          right: "10px",
+          zIndex: 2,
+          width: "36px",
+          height: "36px",
+          border: "none",
+          borderRadius: "50%",
+          background: "#b42318",
+          color: "#ffffff",
+          fontSize: "24px",
+          cursor: "pointer",
+        }}
+      >
+        ×
+      </button>
+
+      <img
+        src={expandedImage}
+        alt="Imagen generada ampliada"
+        style={{
+          display: "block",
+          maxWidth: "95vw",
+          maxHeight: "85vh",
+          objectFit: "contain",
+          borderRadius: "12px",
+        }}
+      />
+
+      <button
+        type="button"     
+        onClick={() => {
+          const item = generationHistory.find(
+          (entry) => entry.image === expandedImage
+          );
+
+          if (item) {
+        void downloadGeneration(item);
+        }
+      }}
+
+        style={{
+          marginTop: "12px",
+          padding: "10px 18px",
+          border: "none",
+          borderRadius: "8px",
+          background: "#ffffff",
+          color: "#222222",
+          fontSize: "14px",
+          fontWeight: "bold",
+          cursor: "pointer",
+        }}
+      >
+        Descargar imagen
+      </button>
+    </div>
+  </div>
+)}
+        </>
+      )}
     </main>
   );
 }
+
