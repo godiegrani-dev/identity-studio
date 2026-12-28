@@ -52,16 +52,26 @@ export function EnginePicker({ value, change, busy, ready }: {
 }
 
 export async function generateWithFal(model: FalModel, prompt: string, identityId: string,
-  paths: string[], masterId?: string): Promise<string> {
+  paths: string[], masterId?: string,
+  kling?: { resolution: "1K" | "2K"; poseId?: string }): Promise<string> {
   const session = await supabase?.auth.getSession();
   const token = session?.data.session?.access_token;
   if (!token) throw new Error("Inicia sesión para generar imágenes.");
   const response = await fetch("/api/fal-image", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ model, prompt, identityId, masterId,
+    body: JSON.stringify({ model, prompt, identityId, masterId, ...kling,
       paths: paths.slice(0, referenceLimit(model, !!masterId)) }),
   });
+  if (response.ok && response.headers.get("content-type") === "image/jpeg") {
+    const blob = await response.blob();
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("No se pudo leer la imagen de Kling."));
+      reader.readAsDataURL(blob);
+    });
+  }
   const data = await response.json().catch(() => null);
   if (!response.ok || !data?.image?.startsWith("data:image/jpeg;base64,")) {
     throw new Error(data?.error || "Revisa el historial de fal.ai antes de repetir la solicitud.");

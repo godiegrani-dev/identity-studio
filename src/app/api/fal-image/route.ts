@@ -21,23 +21,27 @@ function fail(error: string, status: number) {
   return Response.json({ error }, { status });
 }
 
-function buildInput(model: FalModel, text: string, refs: string[], master?: string) {
+function buildInput(model: FalModel, text: string, refs: string[], master?: string, pose?: string, resolution = "1K") {
   const common = { num_images: 1, sync_mode: true, output_format: "jpeg" };
   const image_urls = master ? [master, ...refs] : refs;
   if (model === "kling") {
     const [base, ...angles] = image_urls;
-    const subject = angles.length ? "@Element1" : "the person in @Image";
+    const first = pose ? "@Image1" : "@Image";
+    const subject = angles.length ? "@Element1" : `the person in ${first}`;
     const direction = master
-      ? "Keep the setting, furniture and lighting of @Image unless directed otherwise."
-      : "Use @Image as a visual identity reference.";
+      ? `Use ${first} for setting and light only. Ignore its pose.`
+      : `Use ${first} for identity only.`;
+    const motion = pose
+      ? "Match @Image2 body pose, hands, legs and gaze only. Ignore its face, outfit and setting."
+      : "Follow the requested pose instead of reference poses.";
     return {
-      ...common, image_urls: [base], resolution: "1K", aspect_ratio: "2:3",
+      ...common, image_urls: pose ? [base, pose] : [base], resolution, aspect_ratio: "2:3",
       enable_safety_checker: true,
       ...(angles.length ? { elements: [{
         frontal_image_url: angles[0],
         ...(angles.length > 1 ? { reference_image_urls: angles.slice(1) } : {}),
       }] } : {}),
-      prompt: `Create one photograph of ${subject}. ${direction}\n${text}`,
+      prompt: `${subject}. ${motion} ${direction}\n${text}`,
     };
   }
 
@@ -94,7 +98,16 @@ export async function POST(request: Request) {
     }));
     if (!urls.every((u): u is string => !!u)) return fail("No se pudieron preparar las referencias.", 422);
     const master = masterPath ? urls.pop() : undefined;
-    const input = buildInput(model, prompt, urls, master);
+    let poseUrl: string | undefined;
+    if (model === "kling" && body.poseId) {
+      if (!validId(body.poseId)) return fail("La pose seleccionada no es válida.", 400);
+      const { data } = await bucket.createSignedUrl(`${user.id}/library/poses/${body.poseId}.jpg`, 600);
+      if (!data?.signedUrl) return fail("No se pudo cargar la foto de pose. Vuelve a seleccionarla.", 422);
+      poseUrl = data.signedUrl;
+    }
+    const input = buildInput(model, prompt, urls, master, poseUrl, body.resolution === "2K" ? "2K" : "1K");
+    if (model === "kling" && input.prompt.length > 2500)
+      return fail("La descripción supera el límite de Kling.", 400);
     const result = await fetch(`https://fal.run/${endpoints[model]}`, {
       method: "POST", cache: "no-store", redirect: "error",
       headers: { Authorization: `Key ${key}`, "Content-Type": "application/json", "X-Fal-Store-IO": "0" },
@@ -116,6 +129,12 @@ export async function POST(request: Request) {
 
     // Keep the JSON response below the serverless payload limit and match sheet storage.
     const image = Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
+    // Stream larger Kling JPEGs unchanged rather than reducing resolution to fit JSON.
+    if (model === "kling" && image[0] === 255 && image[1] === 216 && image.length > 3000000) {
+      return new Response(new Blob([new Uint8Array(image)]).stream(), {
+        headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" },
+      });
+    }
     let jpeg = image;
     if (image.length > 3000000 || image[0] !== 255 || image[1] !== 216) {
       jpeg = await sharp(image).rotate().resize(1600, 2400, { fit: "inside", withoutEnlargement: true })
