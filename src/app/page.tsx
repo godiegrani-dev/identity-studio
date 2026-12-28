@@ -6,6 +6,14 @@ import { useRouter } from "next/navigation";
 import LibraryGrid, { prepareCover, uploadCover, removeLibraryItem, type Library } from "./LibraryGrid";
 import { supabase } from "@/lib/supabase";
 
+import { EnginePicker, generateWithFal, useImageEngines } from "./ImageEngine";
+import { imageModels, isFalModel, promptLimit } from "@/lib/imageModels";
+
+function engineFromPath(path: string) {
+  const prefix = path.split("/").pop()?.split("_")[0];
+  return isFalModel(prefix) ? imageModels[prefix] : "OpenAI";
+}
+
 type Profile = {
   scene?: string;
   pose?: string;
@@ -119,6 +127,11 @@ function Cover({ section }: { section: Section }) {
 
 export default function Home() {
   const router = useRouter();
+  const engines = useImageEngines();
+  const [masterId, setMasterId] = useState("");
+  const sceneBusy = useRef(false);
+  const sheetBusy = useRef<number | null>(null);
+  const limit = promptLimit(engines.scene);
   const [userId, setUserId] = useState("");
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [wardrobes, setWardrobes] = useState<LibraryItem[]>([]);  
@@ -155,6 +168,7 @@ export default function Home() {
   {
     id: string;
     identityId: string;
+    engine: string;
     image: string;
     prompt: string;
     createdAt: string;
@@ -505,6 +519,24 @@ function generateCombinedPrompt() {
 
   const visualDna = identity.profile_json?.visualDna;
 
+  if (engines.scene !== "openai") {
+    const pieces = [
+      "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.",
+      wardrobe && `Wardrobe: ${wardrobe.name}. ${wardrobe.description}`,
+      pose && `Pose: ${pose.name}. ${pose.description}`,
+      environment && `Location: ${environment.name}. ${environment.description}`,
+    ].filter(Boolean).join("\n");
+    const details = [visualDna?.identityLock, visualDna?.face, visualDna?.hairEyes,
+      visualDna?.physique, visualDna?.distinctiveFeatures].filter((value): value is string => !!value);
+    let prompt = pieces;
+    for (const detail of details) {
+      if (prompt.length + 1 + detail.length <= limit) prompt += "\n" + detail;
+    }
+    setCombinedPrompt(prompt);
+    setImageError("");
+    return;
+  }
+
   const sections = [
     "MASTER IDENTITY LOCK — HIGH-FIDELITY SCENE GENERATION",
     "",
@@ -681,6 +713,8 @@ async function generateSheetImage() {
     return;
   }
 
+  if (sheetBusy.current === visit) return;
+  sheetBusy.current = visit;
   setSheetGenerating(true);
   setSheetError("");
   setSheetImage("");
@@ -717,6 +751,16 @@ async function generateSheetImage() {
       .filter(Boolean)
       .join("\n\n");
 
+    if (engines.sheet !== "openai") {
+      const text = prompt.length > promptLimit(engines.sheet)
+        ? prompt.replace(identityDescription, "").replace("Additional visual identity description:", "")
+        : prompt;
+      const image = await generateWithFal(engines.sheet, text, selectedIdentity.id,
+        savedImages.slice(0, 4).map(image => image.path));
+      if (profileVisit.current === visit) setSheetImage(image);
+      return;
+    }
+
     const response = await fetch("/api/generate-image", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -745,6 +789,7 @@ async function generateSheetImage() {
         : "No se pudo generar la toma."
     );
   } finally {
+    if (sheetBusy.current === visit) sheetBusy.current = null;
     if (profileVisit.current === visit) setSheetGenerating(false);
   }
 }
@@ -861,43 +906,56 @@ async function approveSheetImage() {
       return;
     }
 
+    if (sceneBusy.current) return;
+    sceneBusy.current = true;
     setIsGeneratingImage(true);
     setImageError("");
     setGeneratedImage("");
 
     
     try {
-      const bucket = client.storage.from("identity-references");
-      const referenceImages = await Promise.all(
-        paths.map(async (path) => {
-          const { data, error } = await bucket.createSignedUrl(path, 60 * 60);
-          if (error || !data?.signedUrl) {
-            throw new Error("No se pudieron cargar todas las referencias. Inténtalo de nuevo.");
-          }
-          return data.signedUrl;
-        })
-      );
+      let image: string;
+      if (engines.scene !== "openai") {
+        const front = identity.profile_json.visualSheet?.["face-front"];
+        const ordered = [...paths];
+        if (front && engines.scene === "kling" && ordered.includes(front)) {
+          ordered.splice(ordered.indexOf(front), 1);
+          // Without a master, Kling takes the first photo as the base and the next as the face.
+          ordered.splice(masterId ? 0 : 1, 0, front);
+        }
+        image = await generateWithFal(engines.scene, combinedPrompt, identity.id, ordered, masterId);
+      } else {
+        const bucket = client.storage.from("identity-references");
+        const referenceImages = await Promise.all(
+          paths.map(async (path) => {
+            const { data, error } = await bucket.createSignedUrl(path, 60 * 60);
+            if (error || !data?.signedUrl) {
+              throw new Error("No se pudieron cargar todas las referencias. Inténtalo de nuevo.");
+            }
+            return data.signedUrl;
+          })
+        );
 
-      const response = await fetch("/api/generate-image", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ prompt: combinedPrompt, referenceImages }),
-      });
+        const response = await fetch("/api/generate-image", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ prompt: combinedPrompt, referenceImages }),
+        });
 
-      const data = await response.json();
+        const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(data.error || "No se pudo generar la imagen.");
+        if (!response.ok) {
+          throw new Error(data.error || "No se pudo generar la imagen.");
+        }
+        image = data.image;
       }
-
-      
-setGeneratedImage(data.image);
+      setGeneratedImage(image);
 setSavingGeneration(true);
 
 try {
-  const imageResponse = await fetch(data.image);
+  const imageResponse = await fetch(image);
 
   if (!imageResponse.ok) {
     throw new Error("No se pudo preparar la imagen para guardarla.");
@@ -923,7 +981,7 @@ try {
   };
 
   const path =
-    `${userId}/generations/${crypto.randomUUID()}.${extensionByType[imageBlob.type]}`;
+    `${userId}/generations/${engines.scene}_${crypto.randomUUID()}.${extensionByType[imageBlob.type]}`;
 
   const { error: uploadError } = await supabase.storage
     .from("identity-references")
@@ -964,6 +1022,7 @@ try {
     {
       id: saved.id,
       identityId: identity.id,
+      engine: imageModels[engines.scene],
       image: signedImage.signedUrl,
       prompt: saved.prompt,
       createdAt: saved.created_at,
@@ -991,6 +1050,7 @@ try {
           : "Ocurrió un error al generar la imagen."
       );
     } finally {
+      sceneBusy.current = false;
       setIsGeneratingImage(false);
     }
   }
@@ -1132,11 +1192,12 @@ if (wardrobesResult.error || posesResult.error || environmentsResult.error) {
   }, []);
 
   useEffect(() => {
-    if (section !== "galeria" || !galleryIdentity || !userId) return;
+    const id = section === "escenas" ? selectedIdentityId : section === "galeria" ? galleryIdentity?.id : "";
+    if (!id || !userId) return;
     let active = true;
-    void loadGenerationHistory(galleryIdentity.id, () => active);
+    void loadGenerationHistory(id, () => active);
     return () => { active = false; };
-  }, [section, galleryIdentity, userId]);
+  }, [section, galleryIdentity, selectedIdentityId, userId]);
 async function loadSavedSheetImages(active: () => boolean) {
   if (!supabase || !selectedIdentity) {
     setSavedSheetImages([]);
@@ -1200,6 +1261,7 @@ async function loadGenerationHistory(identityId: string, active: () => boolean) 
         return {
           id: item.id,
           identityId,
+          engine: engineFromPath(item.image_path),
           image: data.signedUrl,
           prompt: item.prompt,
           createdAt: item.created_at,
@@ -1215,6 +1277,7 @@ async function loadGenerationHistory(identityId: string, active: () => boolean) 
         ): item is {
           id: string;
           identityId: string;
+          engine: string;
           image: string;
           prompt: string;
           createdAt: string;
@@ -1303,6 +1366,7 @@ async function deleteGeneration(item: {
       .from("identity-references")
       .remove([row.image_path]);
 
+    if (masterId === item.id) setMasterId("");
     setGenerationHistory((current) =>
       current.filter((generation) => generation.id !== item.id)
     );
@@ -2159,6 +2223,12 @@ const downloadIdentitySheet = async () => {
 
       <section hidden={section !== "escenas"} className="scene-combiner">
         <h2>Combinador de escenas</h2>
+        <EnginePicker value={engines.scene} ready={engines.ready} busy={isGeneratingImage}
+          change={model => {
+            engines.setScene(model);
+            setImageError("");
+            if (model === "openai") setMasterId("");
+          }} />
        
         <div className="scene-fields">
           <div className="scene-field">
@@ -2168,6 +2238,7 @@ const downloadIdentitySheet = async () => {
               value={selectedIdentityId}
               disabled={isGeneratingImage}
               onChange={(event) => {
+                setMasterId("");
                 setSelectedIdentityId(event.target.value);
                 setCombinedPrompt("");
                 setGeneratedImage("");
@@ -2235,21 +2306,43 @@ const downloadIdentitySheet = async () => {
         <button
           type="button"
           className="scene-generate-button"
+          disabled={isGeneratingImage || engines.ready === null}
           onClick={generateCombinedPrompt}
         >
           Generar prompt combinado
         </button>
 
   
+        {engines.scene !== "openai" && sceneHistory.length > 0 && (
+          <div className="scene-field">
+            <label htmlFor="master-photo">Foto base de la galería (opcional)</label>
+            <select id="master-photo" value={masterId} disabled={isGeneratingImage}
+              onChange={e => setMasterId(e.target.value)}>
+              <option value="">Crear una escena nueva</option>
+              {sceneHistory.map(item => <option key={item.id} value={item.id}>
+                {item.engine} · {new Date(item.createdAt).toLocaleString("es-MX")}
+              </option>)}
+            </select>
+            {sceneHistory.filter(item => item.id === masterId).map(item =>
+              <img key={item.id} src={item.image} width={110} alt="Foto base de la sesión"
+                style={{ borderRadius: 10, marginTop: 10 }} />)}
+            <p className="description">Usa la misma foto base en cada toma para conservar el escenario y la luz.</p>
+          </div>
+        )}
         {combinedPrompt && (
           <div className="master-prompt-result">
             <label htmlFor="combined-prompt">Prompt generado</label>
             <textarea
               id="combined-prompt"
+              disabled={isGeneratingImage}
               value={combinedPrompt}
               onChange={(event) => setCombinedPrompt(event.target.value)}
               rows={18}
             />
+            <p className="description" aria-live="polite">
+              {combinedPrompt.trim().length} de {limit} caracteres · {imageModels[engines.scene]}
+              {combinedPrompt.trim().length > limit && " · Acorta el texto o vuelve a generar el prompt combinado."}
+            </p>
 
             <button
               type="button"
@@ -2265,7 +2358,7 @@ const downloadIdentitySheet = async () => {
               type="button"
               className="scene-generate-button"
               onClick={generateImage}
-              disabled={isGeneratingImage || !combinedPrompt.trim()}
+              disabled={isGeneratingImage || combinedPrompt.trim().length < 3 || combinedPrompt.trim().length > limit}
             >
               {isGeneratingImage ? "Generando imagen..." : "Generar imagen"}
             </button>
@@ -2338,7 +2431,7 @@ const downloadIdentitySheet = async () => {
           />
 
           <p className="description">
-            {new Date(item.createdAt).toLocaleString("es-MX")}
+            {item.engine} · {new Date(item.createdAt).toLocaleString("es-MX")}
           </p>
 
           <details>
@@ -2480,7 +2573,7 @@ const downloadIdentitySheet = async () => {
 
 
     <p className="description">
-      {new Date(item.createdAt).toLocaleString("es-MX")}
+      {item.engine} · {new Date(item.createdAt).toLocaleString("es-MX")}
     </p>
 
 <button
@@ -2813,6 +2906,8 @@ const downloadIdentitySheet = async () => {
     antes de aprobarla y guardarla en tu ficha.
   </p>
 
+  <EnginePicker value={engines.sheet} ready={engines.ready} busy={sheetGenerating || !!sheetImage}
+    change={model => { engines.setSheet(model); setSheetError(""); }} />
   <label htmlFor="sheet-view">Toma que deseas generar</label>
   <select
     id="sheet-view"
