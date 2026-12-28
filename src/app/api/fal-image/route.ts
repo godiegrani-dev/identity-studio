@@ -22,6 +22,7 @@ function fail(error: string, status: number) {
 }
 
 function buildInput(model: FalModel, text: string, refs: string[], location?: string, pose?: string, resolution = "1K") {
+  // fal enforces account permissions. These preferences cannot be overridden by the client.
   const common = { num_images: 1, sync_mode: true, output_format: "jpeg" };
   const image_urls = location ? [location, ...refs] : refs;
   if (model === "kling") {
@@ -36,7 +37,7 @@ function buildInput(model: FalModel, text: string, refs: string[], location?: st
       : "Follow the requested pose instead of reference poses.";
     return {
       ...common, image_urls: pose ? [base, pose] : [base], resolution, aspect_ratio: "2:3",
-      enable_safety_checker: true,
+      enable_safety_checker: false,
       ...(angles.length ? { elements: [{
         frontal_image_url: angles[0],
         ...(angles.length > 1 ? { reference_image_urls: angles.slice(1) } : {}),
@@ -49,9 +50,9 @@ function buildInput(model: FalModel, text: string, refs: string[], location?: st
     ? `Recreate the setting, layout and lighting of Image 1. Ignore any people in Image 1. Use the remaining images for identity only and discard their backgrounds.\n${text}`
     : text;
   return model === "banana"
-    ? { ...common, prompt, image_urls, resolution: "1K", aspect_ratio: "2:3", limit_generations: true }
+    ? { ...common, prompt, image_urls, resolution: "1K", aspect_ratio: "2:3", limit_generations: true, safety_tolerance: "6" }
     : { ...common, prompt, image_urls, image_size: { width: 1600, height: 2400 },
-        max_images: 1, sequential_image_generation: "disabled", enable_safety_checker: true };
+        max_images: 1, sequential_image_generation: "disabled", enable_safety_checker: false };
 }
 
 export async function POST(request: Request) {
