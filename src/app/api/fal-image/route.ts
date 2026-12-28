@@ -22,22 +22,20 @@ function fail(error: string, status: number) {
   return Response.json({ error }, { status });
 }
 
-function buildInput(model: FalModel, text: string, refs: string[], location?: string, pose?: string, resolution = "1K") {
+function buildInput(model: FalModel, text: string, refs: string[], location?: string, resolution = "1K") {
   // fal enforces account permissions. These preferences cannot be overridden by the client.
   const common = { num_images: 1, sync_mode: true, output_format: "jpeg" };
   const image_urls = location ? [location, ...refs] : refs;
   if (model === "kling") {
     const [base, ...angles] = image_urls;
-    const first = pose ? "@Image1" : "@Image";
+    const first = "@Image";
     const subject = angles.length ? "@Element1" : `the person in ${first}`;
     const direction = location
       ? `Match ${first} setting and light only. Ignore its people.`
       : `Use ${first} for identity only. Ignore its background.`;
-    const motion = pose
-      ? "Match @Image2 body pose, hands, legs and gaze only. Ignore its face, outfit and setting."
-      : "Follow the requested pose instead of reference poses.";
+    const motion = "Follow the written pose over reference poses. Keep the subject's face and proportions.";
     return {
-      ...common, image_urls: pose ? [base, pose] : [base], resolution, aspect_ratio: "2:3",
+      ...common, image_urls: [base], resolution, aspect_ratio: "2:3",
       enable_safety_checker: true,
       ...(angles.length ? { elements: [{
         frontal_image_url: angles[0],
@@ -95,14 +93,7 @@ export async function POST(request: Request) {
     }));
     if (!urls.every((u): u is string => !!u)) return fail("No se pudieron preparar las referencias.", 422);
     const location = locationPath ? urls.pop() : undefined;
-    let poseUrl: string | undefined;
-    if (model === "kling" && body.poseId) {
-      if (!validId(body.poseId)) return fail("La pose seleccionada no es válida.", 400);
-      const { data } = await bucket.createSignedUrl(`${user.id}/library/poses/${body.poseId}.jpg`, 600);
-      if (!data?.signedUrl) return fail("No se pudo cargar la foto de pose. Vuelve a seleccionarla.", 422);
-      poseUrl = data.signedUrl;
-    }
-    const input = buildInput(model, prompt, urls, location, poseUrl, body.resolution === "2K" ? "2K" : "1K");
+    const input = buildInput(model, prompt, urls, location, body.resolution === "2K" ? "2K" : "1K");
     if (model === "kling" && input.prompt.length > 2500)
       return fail("La descripción supera el límite de Kling.", 400);
     const result = await fetch(`https://fal.run/${endpoints[model]}`, {
@@ -110,7 +101,7 @@ export async function POST(request: Request) {
       headers: { Authorization: `Key ${key}`, "Content-Type": "application/json", "X-Fal-Store-IO": "0" },
       body: JSON.stringify(input), signal: AbortSignal.timeout(160000),
     });
-    if (!result.ok) return falFailure(result, model, { pose: !!poseUrl, environment: !!location });
+    if (!result.ok) return falFailure(result, model, { environment: !!location });
     const output = await result.json().catch(() => null);
     const url = output?.images?.[0]?.url;
     if (typeof url !== "string" || !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(url))

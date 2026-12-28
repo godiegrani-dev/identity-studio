@@ -74,8 +74,11 @@ export async function POST(request: Request) {
                 "cabeza y mirada, hombros, brazos, manos, cadera, piernas, pies, " +
                 "expresión facial visible y acción. Indica qué lado del cuerpo se ve " +
                 "cuando pueda distinguirse. No inventes posiciones ocultas. " +
-                "No describas el vestuario ni el entorno, salvo si son necesarios " +
-                "para entender claramente la pose.",
+                "Usa un nombre y una descripción independientes de la identidad. " +
+                "Empieza por la postura principal y los puntos de apoyo. Distingue " +
+                "qué pierna cruza sobre la otra y qué mano realiza cada acción si se ve. " +
+                "Omite rasgos faciales, cabello, piel, edad, complexión, proporciones, " +
+                "vestuario y fondo. Menciona solo objetos necesarios para la acción.",
             },
             {
               type: "input_image",
@@ -121,3 +124,4 @@ export async function POST(request: Request) {
     );
   }
 }
+

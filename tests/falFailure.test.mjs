@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { falFailure } from "../src/lib/falFailure.ts";
 
 const loc = (...path) => ({ detail: [{ loc: ["body", ...path], msg: "invalid" }] });
-const guides = { pose: true, environment: true };
+const guides = { environment: true };
 for (const [name, status, payload, expected, pattern, model = "kling", headers = {}] of [
   ["opaque rejection", 422, {detail: "Validation error"}, "unknown", /sin indicar/],
   ["content in second detail", 422, {detail: [{msg:"not allowed"}, {type:"content_policy_violation"}]}, "content", /filtro de contenido/],
   ["explicit public figure restriction", 422, {error:{message:"Public figures not allowed"}}, "likeness", /figuras públicas/],
   ["header", 422, {}, "reference", /referencia/, "banana", {"x-fal-error-type":"image_load_error"}],
-  ["pose", 422, loc("image_urls",1), "reference", /foto de la pose/],
+  ["Kling identity", 422, loc("elements",0,"reference_image_urls",1), "reference", /identidad/],
   ["environment", 422, loc("image_urls",0), "reference", /foto del ambiente/],
   ["identity", 422, loc("elements",0,"frontal_image_url"), "reference", /identidad/],
   ["seedream identity", 422, loc("image_urls",1), "reference", /identidad/, "seedream"],
@@ -35,7 +35,7 @@ for (const [name, status, payload, expected, pattern, model = "kling", headers =
 test("no guides or leaked values", async () => {
   const response = Response.json({detail: [{loc:["body","image_urls",0], msg:"https://private.example", input:"Insufficient funds"}],
     request_id:"https://private.example"}, {status:422});
-  const result = await (await falFailure(response, "kling", {pose:false,environment:false})).json();
+  const result = await (await falFailure(response, "kling", {environment:false})).json();
   assert.match(result.error, /identidad/);
   assert.doesNotMatch(JSON.stringify(result), /private|https/);
 });

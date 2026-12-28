@@ -60,7 +60,7 @@ export function EnginePicker({ value, change, busy, ready }: {
 
 export async function generateWithFal(model: FalModel, prompt: string, identityId: string,
   paths: string[], environmentId?: string,
-  kling?: { resolution: "1K" | "2K"; poseId?: string }): Promise<string> {
+  kling?: { resolution: "1K" | "2K" }): Promise<string> {
   const session = await supabase?.auth.getSession();
   const token = session?.data.session?.access_token;
   if (!token) throw new Error("Inicia sesión para generar imágenes.");

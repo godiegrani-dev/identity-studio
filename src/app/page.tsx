@@ -171,8 +171,8 @@ export default function Home() {
   const [poses, setPoses] = useState<LibraryItem[]>([]);
   const [selectedPoseId, setSelectedPoseId] = useState("");
   const [klingResolution, setKlingResolution] = useState<"1K" | "2K">("1K");
-  const guidePath = engines.scene === "kling" && selectedPoseId && userId &&
-    poses.some(pose => pose.id === selectedPoseId)
+  const selectedPose = poses.find(item => item.id === selectedPoseId);
+  const guidePath = engines.scene === "kling" && selectedPose && userId
     ? `${userId}/library/poses/${selectedPoseId}.jpg` : "";
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState("");
   const [selectedIdentityId, setSelectedIdentityId] = useState("");
@@ -227,9 +227,8 @@ export default function Home() {
     ? `${userId}/library/environments/${selectedEnvironmentId}.jpg` : "";
   const guide = useSceneGuide(section === "escenas" ? guidePath : "");
   const locationGuide = useSceneGuide(section === "escenas" ? environmentPath : "");
-  const loadingGuide = !!guidePath && !guide;
   const loadingLocation = !!environmentPath && !locationGuide;
-  const preparingScene = loadingGuide || loadingLocation;
+  const preparingScene = loadingLocation;
   const [selectedIdentity, setSelectedIdentity] =
     useState<Identity | null>(null);
   const sceneHistory = generationHistory.filter(
@@ -525,9 +524,7 @@ function buildScenePrompt(identity: Identity) {
     (item) => item.id === selectedWardrobeId
   );
 
-  const pose = poses.find(
-    (item) => item.id === selectedPoseId
-  );
+  const pose = selectedPose;
 
   const environment = environments.find(
     (item) => item.id === selectedEnvironmentId
@@ -545,7 +542,9 @@ function buildScenePrompt(identity: Identity) {
     const details = [visualDna?.identityLock, visualDna?.face, visualDna?.hairEyes,
       visualDna?.physique, visualDna?.distinctiveFeatures].filter(Boolean).join(" ");
     const parts = [
-      pose && `Required pose: ${pose.name}. ${pose.description || ""}`,
+      pose && (engines.scene === "kling"
+        ? `Required pose (posture, action and expression only): ${pose.description?.trim() || pose.name}`
+        : `Required pose: ${pose.name}. ${pose.description || ""}`),
       wardrobe && `Wardrobe: ${wardrobe.name}. ${wardrobe.description || ""}`,
       environment && `Location: ${environment.name}. ${environment.description || ""}`,
       details && `Identity: ${details}`,
@@ -955,10 +954,7 @@ async function approveSheetImage() {
         }
         image = await generateWithFal(engines.scene, combinedPrompt, identity.id, ordered,
           locationGuide?.url ? selectedEnvironmentId : undefined,
-          engines.scene === "kling" ? {
-            resolution: klingResolution,
-            poseId: guidePath && guide?.url ? selectedPoseId : undefined,
-          } : undefined);
+          engines.scene === "kling" ? { resolution: klingResolution } : undefined);
       } else {
         const bucket = client.storage.from("identity-references");
         const inputs = locationGuide?.url ? [...paths.slice(0, 11), environmentPath] : paths;
@@ -2326,14 +2322,13 @@ const downloadIdentitySheet = async () => {
                 </option>
               ))}
             </select>
-            {guidePath && <div aria-live="polite" className="description">
-              {loadingGuide ? "Buscando foto de pose…" : guide?.url ? (
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <img src={guide.url} alt="Guía de pose" width={60} height={80}
-                    style={{ objectFit: "contain", borderRadius: 6 }} />
-                  <span>Se enviará esta foto a Kling como guía de postura.</span>
-                </div>
-              ) : "Sin foto disponible. Se usará la descripción de la pose."}
+            {guidePath && <div aria-live="polite" className="description"
+              style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              {guide?.url && <img src={guide.url} alt="Vista previa de la pose" width={60} height={80}
+                style={{ objectFit: "contain", borderRadius: 6 }} />}
+              <span>{selectedPose?.description?.trim()
+                ? "Kling recibirá la descripción de la pose. La foto es solo una vista previa."
+                : "Esta pose no tiene descripción. Kling recibirá solo el nombre de la pose."}</span>
             </div>}
           </div>
 

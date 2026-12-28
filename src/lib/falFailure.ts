@@ -1,6 +1,6 @@
 import type { FalModel } from "./imageModels";
 
-type Guides = { pose: boolean; environment: boolean };
+type Guides = { environment: boolean };
 
 const settings = {
   resolution: "la resolución", aspect_ratio: "la proporción de la imagen",
@@ -63,7 +63,6 @@ export async function falFailure(response: Response, model: FalModel, guides: Gu
       const field = refs.length === 1 ? refs[0] : "";
       const index = field.match(/(?:^|[.])image_urls[.]([0-9]+)(?:[.]|$)/)?.[1];
       const source = index === "0" && guides.environment ? "la foto del ambiente"
-        : index === "1" && model === "kling" && guides.pose ? "la foto de la pose"
         : index !== undefined || /elements|frontal_image_url|reference_image_urls/.test(field)
           ? "las fotos de la identidad" : "las imágenes de referencia";
       return report("reference", `fal.ai no pudo usar ${source}. Comprueba el formato y el tamaño de los archivos o vuelve a subirlos.`, 422);
