@@ -17,7 +17,10 @@ export function useImageEngines() {
       }).then(data => {
       if (!active) return;
       setReady(!!data.configured);
-      if (data.configured) setScene("kling");
+      if (data.configured) {
+        setScene("kling");
+        setSheet("kling");
+      }
     }).catch(() => { if (active) setReady("unreachable"); });
     return () => { active = false; };
   }, []);
@@ -31,22 +34,26 @@ export function EnginePicker({ value, change, busy, ready }: {
   ready: boolean | null | "unreachable";
 }) {
   return <div className="scene-field">
-    <label>Motor de imagen
-      <select value={value} disabled={busy || ready === null}
-        onChange={e => change(e.target.value as ImageModel)}>
-        {(Object.keys(imageModels) as ImageModel[]).map(key =>
-          <option key={key} value={key} disabled={key !== "openai" && ready !== true}>
-            {imageModels[key]}{key !== "openai" ? " · fal.ai" : ""}
-          </option>)}
-      </select>
-    </label>
-    {ready === false && <p className="description">Este despliegue no detecta FAL_KEY. En Vercel revisa que la variable tenga valor en Preview para feat/inicio-estudio y vuelve a desplegar esa rama.</p>}
+    <details className="engine-options">
+      <summary>
+        Opciones avanzadas · <strong>{ready === null ? "Cargando…" : imageModels[value]}</strong>
+      </summary>
+      <label>Motor de imagen
+        <select value={value} disabled={busy || ready === null}
+          onChange={e => change(e.target.value as ImageModel)}>
+          {(Object.keys(imageModels) as ImageModel[]).map(key =>
+            <option key={key} value={key} disabled={key !== "openai" && ready !== true}>
+              {imageModels[key]}{key !== "openai" ? " · fal.ai" : ""}
+            </option>)}
+        </select>
+      </label>
+    </details>
+    {ready === false && <p className="description">Falta configurar la clave de fal.ai en el servidor. El motor disponible es OpenAI.</p>}
     {ready === "unreachable" && <p role="alert" className="description">
-      No se pudo consultar la configuración de fal.ai. Recarga la página y comprueba tu conexión. Puedes seguir usando OpenAI.
+      No se pudo verificar fal.ai. Puedes usar OpenAI o recargar la página para volver a comprobarlo.
     </p>}
-    {ready === true && <p className="description">Clave de fal.ai detectada en el servidor.</p>}
-    {value !== "openai" && <p className="description">
-      Al generar, se enviarán el prompt y las fotos de referencia a fal.ai. Se usará tu saldo para una imagen vertical.
+    {ready !== null && <p className="description">
+      Al generar, se enviarán la descripción y las fotos de referencia a {value === "openai" ? "OpenAI" : "fal.ai"} y se usará tu saldo.
     </p>}
   </div>;
 }

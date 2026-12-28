@@ -2887,7 +2887,7 @@ const downloadIdentitySheet = async () => {
     type="button"
     className="button"
     onClick={generateSheetImage}
-    disabled={sheetGenerating || loadingImages || savedImages.length === 0}
+    disabled={engines.ready === null || sheetGenerating || loadingImages || savedImages.length === 0}
   >
     {sheetGenerating ? "Generando toma..." : "Generar toma"}
   </button>
