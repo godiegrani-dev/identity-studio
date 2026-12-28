@@ -162,7 +162,6 @@ export default function Home() {
   image: string;
   prompt: string;
   } | null>(null);
-  const [combinedPrompt, setCombinedPrompt] = useState("");
   const [generatedImage, setGeneratedImage] = useState("");
   const [generationHistory, setGenerationHistory] = useState<
   {
@@ -495,11 +494,7 @@ async function analyzeEnvironment() {
 }
 
 
-function generateCombinedPrompt() {
-  const identity = identities.find(
-    (item) => item.id === selectedIdentityId
-  );
-
+function buildScenePrompt(identity: Identity) {
   const wardrobe = wardrobes.find(
     (item) => item.id === selectedWardrobeId
   );
@@ -512,30 +507,34 @@ function generateCombinedPrompt() {
     (item) => item.id === selectedEnvironmentId
   );
 
-  if (!identity) {
-    setMessage("Selecciona una identidad.");
-    return;
-  }
-
   const visualDna = identity.profile_json?.visualDna;
 
-  if (engines.scene !== "openai") {
-    const pieces = [
-      "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.",
-      wardrobe && `Wardrobe: ${wardrobe.name}. ${wardrobe.description}`,
-      pose && `Pose: ${pose.name}. ${pose.description}`,
-      environment && `Location: ${environment.name}. ${environment.description}`,
-    ].filter(Boolean).join("\n");
+  function compactPrompt() {
+    const intro = "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.";
     const details = [visualDna?.identityLock, visualDna?.face, visualDna?.hairEyes,
-      visualDna?.physique, visualDna?.distinctiveFeatures].filter((value): value is string => !!value);
-    let prompt = pieces;
-    for (const detail of details) {
-      if (prompt.length + 1 + detail.length <= limit) prompt += "\n" + detail;
-    }
-    setCombinedPrompt(prompt);
-    setImageError("");
-    return;
+      visualDna?.physique, visualDna?.distinctiveFeatures].filter(Boolean).join(" ");
+    const parts = [
+      wardrobe && `Wardrobe: ${wardrobe.name}. ${wardrobe.description || ""}`,
+      pose && `Pose: ${pose.name}. ${pose.description || ""}`,
+      environment && `Location: ${environment.name}. ${environment.description || ""}`,
+      details && `Identity: ${details}`,
+    ].filter((part): part is string => !!part);
+
+    // Share space among long descriptions without dropping any selected category.
+    let remaining = limit - intro.length - parts.length;
+    const sizes = parts.map(part => part.length);
+    const order = sizes.map((_, i) => i).sort((a, b) => sizes[a] - sizes[b]);
+    order.forEach((index, i) => {
+      sizes[index] = Math.min(sizes[index], Math.floor(remaining / (parts.length - i)));
+      remaining -= sizes[index];
+    });
+    return [intro, ...parts.map((part, i) => {
+      if (part.length <= sizes[i]) return part;
+      return part.slice(0, sizes[i] - 1).replace(/\s+\S*$/, "").trimEnd() + "…";
+    })].join("\n");
   }
+
+  if (engines.scene !== "openai") return compactPrompt();
 
   const sections = [
     "MASTER IDENTITY LOCK — HIGH-FIDELITY SCENE GENERATION",
@@ -604,8 +603,8 @@ visualDna?.identityLock
     "Generate one coherent image that combines all selected components."
   ];
 
-  setCombinedPrompt(sections.filter(Boolean).join("\n"));
-  setMessage("Prompt maestro combinado generado correctamente.");
+  const full = sections.filter(Boolean).join("\n");
+  return full.length <= limit ? full : compactPrompt();
 }
 
 async function analyzeIdentity() {
@@ -888,15 +887,15 @@ async function approveSheetImage() {
 }
   
   async function generateImage() {
-    if (!combinedPrompt.trim()) {
-      setImageError("Primero genera un prompt combinado.");
-      return;
-    }
-
+    if (sceneBusy.current) return;
     const identity = identities.find((item) => item.id === selectedIdentityId);
     const client = supabase;
-    if (!identity || !client || !userId) {
-      setImageError("Inicia sesión y selecciona una identidad disponible.");
+    if (!identity) {
+      setImageError("Selecciona una identidad para generar la imagen.");
+      return;
+    }
+    if (!client || !userId) {
+      setImageError("Inicia sesión para generar la imagen.");
       return;
     }
 
@@ -906,7 +905,8 @@ async function approveSheetImage() {
       return;
     }
 
-    if (sceneBusy.current) return;
+    const combinedPrompt = buildScenePrompt(identity);
+    const baseId = sceneHistory.find(item => item.id === masterId)?.id;
     sceneBusy.current = true;
     setIsGeneratingImage(true);
     setImageError("");
@@ -921,9 +921,9 @@ async function approveSheetImage() {
         if (front && engines.scene === "kling" && ordered.includes(front)) {
           ordered.splice(ordered.indexOf(front), 1);
           // Without a master, Kling takes the first photo as the base and the next as the face.
-          ordered.splice(masterId ? 0 : 1, 0, front);
+          ordered.splice(baseId ? 0 : 1, 0, front);
         }
-        image = await generateWithFal(engines.scene, combinedPrompt, identity.id, ordered, masterId);
+        image = await generateWithFal(engines.scene, combinedPrompt, identity.id, ordered, baseId);
       } else {
         const bucket = client.storage.from("identity-references");
         const referenceImages = await Promise.all(
@@ -2240,7 +2240,6 @@ const downloadIdentitySheet = async () => {
               onChange={(event) => {
                 setMasterId("");
                 setSelectedIdentityId(event.target.value);
-                setCombinedPrompt("");
                 setGeneratedImage("");
                 setImageError("");
               }}
@@ -2258,6 +2257,7 @@ const downloadIdentitySheet = async () => {
             <label htmlFor="scene-wardrobe">Vestuario</label>
             <select
               id="scene-wardrobe"
+              disabled={isGeneratingImage}
               value={selectedWardrobeId}
               onChange={(event) => setSelectedWardrobeId(event.target.value)}
             >
@@ -2274,6 +2274,7 @@ const downloadIdentitySheet = async () => {
             <label htmlFor="scene-pose">Pose</label>
             <select
               id="scene-pose"
+              disabled={isGeneratingImage}
               value={selectedPoseId}
               onChange={(event) => setSelectedPoseId(event.target.value)}
             >
@@ -2290,6 +2291,7 @@ const downloadIdentitySheet = async () => {
             <label htmlFor="scene-environment">Ambiente</label>
             <select
               id="scene-environment"
+              disabled={isGeneratingImage}
               value={selectedEnvironmentId}
               onChange={(event) => setSelectedEnvironmentId(event.target.value)}
             >
@@ -2303,16 +2305,6 @@ const downloadIdentitySheet = async () => {
           </div>
         </div>
         
-        <button
-          type="button"
-          className="scene-generate-button"
-          disabled={isGeneratingImage || engines.ready === null}
-          onClick={generateCombinedPrompt}
-        >
-          Generar prompt combinado
-        </button>
-
-  
         {engines.scene !== "openai" && sceneHistory.length > 0 && (
           <div className="scene-field">
             <label htmlFor="master-photo">Foto base de la galería (opcional)</label>
@@ -2329,61 +2321,37 @@ const downloadIdentitySheet = async () => {
             <p className="description">Usa la misma foto base en cada toma para conservar el escenario y la luz.</p>
           </div>
         )}
-        {combinedPrompt && (
-          <div className="master-prompt-result">
-            <label htmlFor="combined-prompt">Prompt generado</label>
-            <textarea
-              id="combined-prompt"
-              disabled={isGeneratingImage}
-              value={combinedPrompt}
-              onChange={(event) => setCombinedPrompt(event.target.value)}
-              rows={18}
-            />
-            <p className="description" aria-live="polite">
-              {combinedPrompt.trim().length} de {limit} caracteres · {imageModels[engines.scene]}
-              {combinedPrompt.trim().length > limit && " · Acorta el texto o vuelve a generar el prompt combinado."}
-            </p>
+        <button
+          type="button"
+          className="scene-generate-button"
+          onClick={generateImage}
+          disabled={isGeneratingImage || engines.ready === null}
+          aria-busy={isGeneratingImage}
+        >
+          {engines.ready === null ? "Cargando motores…" :
+            isGeneratingImage ? "Generando imagen…" : "Generar imagen"}
+        </button>
+        {imageError && <p role="alert">{imageError}</p>}
 
-            <button
-              type="button"
+        {generatedImage && (
+          <div className="generated-image-result">
+            <img
+              src={generatedImage}
+              alt="Imagen generada por Identity Studio"
               onClick={() => {
-                void navigator.clipboard.writeText(combinedPrompt);
-                setMessage("Prompt copiado al portapapeles.");
+                setExpandedImage(generatedImage);
+                setShowLargeImage(true);
               }}
-            >
-              Copiar prompt
-            </button>
-
-            <button
-              type="button"
-              className="scene-generate-button"
-              onClick={generateImage}
-              disabled={isGeneratingImage || combinedPrompt.trim().length < 3 || combinedPrompt.trim().length > limit}
-            >
-              {isGeneratingImage ? "Generando imagen..." : "Generar imagen"}
-            </button>
-
-            {imageError && <p role="alert">{imageError}</p>}
-
-            {generatedImage && (
-              <div className="generated-image-result">
-                <img
-                  src={generatedImage}
-                  alt="Imagen generada por Identity Studio"
-                  onClick={() => {
-                    setExpandedImage(generatedImage);
-                    setShowLargeImage(true);
-                  }}
-                  style={{
-                    display: "block",
-                    width: "160px",
-                    maxWidth: "100%",
-                    height: "auto",
-                    borderRadius: "12px",
-                    marginTop: "16px",
-                    cursor: "pointer",
-                  }} 
-                />
+              style={{
+                display: "block",
+                width: "160px",
+                maxWidth: "100%",
+                height: "auto",
+                borderRadius: "12px",
+                marginTop: "16px",
+                cursor: "pointer",
+              }} 
+            />
 
 <div className="master-prompt-section">
   <h3>Historial de imágenes generadas</h3>
@@ -2409,37 +2377,31 @@ const downloadIdentitySheet = async () => {
         <div
           key={item.id}
           style={{
-            minWidth: 0,
-            padding: "12px",
-            border: "1px solid #ddd",
-            borderRadius: "10px",
+        minWidth: 0,
+        padding: "12px",
+        border: "1px solid #ddd",
+        borderRadius: "10px",
           }}
         >
           <img
-            src={item.image}
-            alt="Imagen generada guardada"
-            onClick={() => {
-            setExpandedImage(item.image);
-            setShowLargeImage(true);
-            }}
-            style={{
-              width: "100%",
-              display: "block",
-              borderRadius: "8px",
-              cursor: "pointer",
-            }}
+        src={item.image}
+        alt="Imagen generada guardada"
+        onClick={() => {
+        setExpandedImage(item.image);
+        setShowLargeImage(true);
+        }}
+        style={{
+          width: "100%",
+          display: "block",
+          borderRadius: "8px",
+          cursor: "pointer",
+        }}
           />
 
           <p className="description">
-            {item.engine} · {new Date(item.createdAt).toLocaleString("es-MX")}
+        {item.engine} · {new Date(item.createdAt).toLocaleString("es-MX")}
           </p>
 
-          <details>
-            <summary>Ver prompt</summary>
-            <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-              {item.prompt}
-            </p>
-          </details>
         </div>
       ))}
     </div>
@@ -2449,16 +2411,14 @@ const downloadIdentitySheet = async () => {
     <button
       type="button"
       onClick={() => {
-                    const link = document.createElement("a");
-                    link.href = generatedImage;
-                    link.download = "identity-studio-generated.jpg";
-                    link.click();
-                  }}
-                >
-                  Descargar imagen
-                </button>
-              </div>
-            )}
+                const link = document.createElement("a");
+                link.href = generatedImage;
+                link.download = "identity-studio-generated.jpg";
+                link.click();
+              }}
+            >
+              Descargar imagen
+            </button>
           </div>
         )}
       </section>
