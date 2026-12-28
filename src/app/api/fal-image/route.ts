@@ -74,7 +74,7 @@ function buildInput(model: FalModel, text: string, refs: string[], location?: st
       : "Follow the requested pose instead of reference poses.";
     return {
       ...common, image_urls: pose ? [base, pose] : [base], resolution, aspect_ratio: "2:3",
-      enable_safety_checker: false,
+      enable_safety_checker: true,
       ...(angles.length ? { elements: [{
         frontal_image_url: angles[0],
         ...(angles.length > 1 ? { reference_image_urls: angles.slice(1) } : {}),
@@ -89,7 +89,7 @@ function buildInput(model: FalModel, text: string, refs: string[], location?: st
   return model === "banana"
     ? { ...common, prompt, image_urls, resolution: "1K", aspect_ratio: "2:3", limit_generations: true, safety_tolerance: "6" }
     : { ...common, prompt, image_urls, image_size: { width: 1600, height: 2400 },
-        max_images: 1, sequential_image_generation: "disabled", enable_safety_checker: false };
+        max_images: 1, sequential_image_generation: "disabled", enable_safety_checker: true };
 }
 
 export async function POST(request: Request) {
