@@ -21,6 +21,43 @@ function fail(error: string, status: number) {
   return Response.json({ error }, { status });
 }
 
+// Inspect only provider diagnostics. Validation payloads can also contain prompts and signed URLs.
+async function falFailure(response: Response, model: FalModel) {
+  const raw = await response.text();
+  let error;
+  try { error = JSON.parse(raw); } catch { error = { detail: raw }; }
+  const detail = Array.isArray(error?.detail) ? error.detail[0] : error?.detail;
+  const type = response.headers.get("x-fal-error-type") || error?.error_type ||
+    error?.type || detail?.type || error?.code;
+  const id = response.headers.get("x-fal-request-id") || error?.request_id;
+  const requestId = typeof id === "string" && /^[a-zA-Z0-9_-]{6,80}$/.test(id) ? id : "";
+  const info = [type, detail?.type, detail, detail?.msg, detail?.message, error?.message, error?.error?.message, error?.error, error]
+    .filter(value => typeof value === "string").join(" ").toLowerCase().replace(/[_-]/g, " ");
+  const status = response.status;
+  const report = (category: string, message: string, code = 502) => {
+    console.warn("fal.ai", { model, status, category, requestId });
+    return fail(`${message} (fal.ai ${status} · ${model})${requestId ? " ID " + requestId : ""}`, code);
+  };
+
+  if (status === 401) return report("auth", "fal.ai no aceptó la clave configurada en Vercel.");
+  if (/spend(ing)? (cap|limit)|budget (limit|exceeded)|cost limit|monthly limit/.test(info))
+    return report("limit", "Se alcanzó un límite de gasto. Revisa los límites del equipo en fal.ai.", 402);
+  if (/insufficient (funds|credits?|balance)|(?:balance|credits?) (?:is |are )?(?:exhausted|insufficient|too low|depleted)|out of credits|exhausted (?:your |the )?(?:balance|credits)|no (?:remaining )?credits (?:left|available)/.test(info))
+    return report("funds", "fal.ai indica saldo insuficiente para esta clave. Comprueba que la clave y el saldo sean del mismo equipo.", 402);
+  if (/account (is )?locked|user (is )?locked|team (is )?locked|account (is )?suspended/.test(info))
+    return report("locked", "fal.ai bloqueó la cuenta asociada a la clave. Revisa el estado y la facturación de ese equipo.", 403);
+  if (/not authorized|not allowed|permission denied|requires? authorization|access denied|forbidden/.test(info))
+    return report("permission", "fal.ai no autorizó el modelo o uno de sus ajustes. Revisa los permisos de la cuenta.", 403);
+  if (/content policy|content checker|moderation blocked|nsfw|safety violation/.test(info))
+    return report("content", "El filtro de contenido rechazó la solicitud. Revisa el prompt y las referencias.", 422);
+  if (status === 403) return report("access", "fal.ai denegó el acceso. Revisa la clave, el equipo y los permisos del modelo.", 403);
+  if (status === 402) return report("billing", "fal.ai rechazó la solicitud por facturación. Verifica el equipo y sus límites antes de recargar.", 402);
+  if (status === 429) return report("rate", "Hay demasiadas solicitudes. Espera antes de generar otra imagen.", 429);
+  if (status === 422 || status === 400)
+    return report("input", "fal.ai no aceptó los parámetros o las imágenes de referencia.", 422);
+  return report("provider", "No se pudo completar la solicitud. Consulta el historial de fal.ai antes de repetirla.");
+}
+
 function buildInput(model: FalModel, text: string, refs: string[], location?: string, pose?: string, resolution = "1K") {
   // fal enforces account permissions. These preferences cannot be overridden by the client.
   const common = { num_images: 1, sync_mode: true, output_format: "jpeg" };
@@ -109,16 +146,8 @@ export async function POST(request: Request) {
       headers: { Authorization: `Key ${key}`, "Content-Type": "application/json", "X-Fal-Store-IO": "0" },
       body: JSON.stringify(input), signal: AbortSignal.timeout(160000),
     });
+    if (!result.ok) return falFailure(result, model);
     const output = await result.json().catch(() => null);
-    if (!result.ok) {
-      const detail = JSON.stringify(output?.detail ?? "").toLowerCase();
-      if (/content_policy|content checker|safety|moderation/.test(detail))
-        return fail("El filtro de contenido rechazó esta solicitud. Revisa el prompt y las referencias.", 422);
-      if (result.status === 402 || /balance|credits/.test(detail)) return fail("Revisa tu saldo en fal.ai.", 402);
-      if ([401, 403].includes(result.status)) return fail("Revisa la clave y los permisos de fal.ai en Vercel.", 502);
-      if (result.status === 429) return fail("fal.ai está ocupado. Espera antes de volver a generar.", 429);
-      return fail(`fal.ai rechazó la solicitud (${result.status}). Revisa el prompt y las referencias.`, 502);
-    }
     const url = output?.images?.[0]?.url;
     if (typeof url !== "string" || !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(url))
       return fail("fal.ai no devolvió una imagen válida. Revisa el historial antes de repetir.", 502);
