@@ -125,10 +125,26 @@ function Cover({ section }: { section: Section }) {
   );
 }
 
+function useSceneGuide(guidePath: string) {
+  const [guide, setGuide] = useState<{ path: string; url: string } | null>(null);
+  useEffect(() => {
+    setGuide(null);
+    if (!guidePath || !supabase) return;
+    let active = true;
+    supabase.storage.from("identity-references").createSignedUrl(guidePath, 600)
+      .then(({ data }) => {
+        if (active) setGuide({ path: guidePath, url: data?.signedUrl || "" });
+      }).catch(() => {
+        if (active) setGuide({ path: guidePath, url: "" });
+      });
+    return () => { active = false; };
+  }, [guidePath]);
+  return guide?.path === guidePath ? guide : null;
+}
+
 export default function Home() {
   const router = useRouter();
   const engines = useImageEngines();
-  const [masterId, setMasterId] = useState("");
   const sceneBusy = useRef(false);
   const sheetBusy = useRef<number | null>(null);
   const limit = promptLimit(engines.scene);
@@ -155,23 +171,9 @@ export default function Home() {
   const [poses, setPoses] = useState<LibraryItem[]>([]);
   const [selectedPoseId, setSelectedPoseId] = useState("");
   const [klingResolution, setKlingResolution] = useState<"1K" | "2K">("1K");
-  const [guide, setGuide] = useState<{ path: string; url: string } | null>(null);
   const guidePath = engines.scene === "kling" && selectedPoseId && userId &&
     poses.some(pose => pose.id === selectedPoseId)
     ? `${userId}/library/poses/${selectedPoseId}.jpg` : "";
-  const loadingGuide = !!guidePath && guide?.path !== guidePath;
-  useEffect(() => {
-    setGuide(null);
-    if (!guidePath || !supabase) return;
-    let active = true;
-    supabase.storage.from("identity-references").createSignedUrl(guidePath, 600)
-      .then(({ data }) => {
-        if (active) setGuide({ path: guidePath, url: data?.signedUrl || "" });
-      }).catch(() => {
-        if (active) setGuide({ path: guidePath, url: "" });
-      });
-    return () => { active = false; };
-  }, [guidePath]);
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState("");
   const [selectedIdentityId, setSelectedIdentityId] = useState("");
   const [section, setSection] = useState<Section>("inicio");
@@ -220,6 +222,14 @@ export default function Home() {
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [imageError, setImageError] = useState("");
   const [environments, setEnvironments] = useState<LibraryItem[]>([]);
+  const environmentPath = selectedEnvironmentId && userId &&
+    environments.some(item => item.id === selectedEnvironmentId)
+    ? `${userId}/library/environments/${selectedEnvironmentId}.jpg` : "";
+  const guide = useSceneGuide(section === "escenas" ? guidePath : "");
+  const locationGuide = useSceneGuide(section === "escenas" ? environmentPath : "");
+  const loadingGuide = !!guidePath && !guide;
+  const loadingLocation = !!environmentPath && !locationGuide;
+  const preparingScene = loadingGuide || loadingLocation;
   const [selectedIdentity, setSelectedIdentity] =
     useState<Identity | null>(null);
   const sceneHistory = generationHistory.filter(
@@ -527,8 +537,13 @@ function buildScenePrompt(identity: Identity) {
 
   const visualDna = identity.profile_json?.visualDna;
 
+  const locationDirection = !environment ? "" :
+    engines.scene === "openai" && locationGuide?.url
+      ? "The last image defines the setting and light only. Use the earlier images for identity only. "
+      : "Use the selected location. Ignore backgrounds in identity and pose references. ";
+
   function compactPrompt() {
-    const intro = "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.";
+    const intro = locationDirection + "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.";
     const details = [visualDna?.identityLock, visualDna?.face, visualDna?.hairEyes,
       visualDna?.physique, visualDna?.distinctiveFeatures].filter(Boolean).join(" ");
     const parts = [
@@ -621,7 +636,7 @@ visualDna?.identityLock
     "Generate one coherent image that combines all selected components."
   ];
 
-  const full = sections.filter(Boolean).join("\n");
+  const full = locationDirection + sections.filter(Boolean).join("\n");
   return full.length <= limit ? full : compactPrompt();
 }
 
@@ -905,7 +920,7 @@ async function approveSheetImage() {
 }
   
   async function generateImage() {
-    if (sceneBusy.current || loadingGuide) return;
+    if (sceneBusy.current || preparingScene) return;
     const identity = identities.find((item) => item.id === selectedIdentityId);
     const client = supabase;
     if (!identity) {
@@ -924,7 +939,6 @@ async function approveSheetImage() {
     }
 
     const combinedPrompt = buildScenePrompt(identity);
-    const baseId = sceneHistory.find(item => item.id === masterId)?.id;
     sceneBusy.current = true;
     setIsGeneratingImage(true);
     setImageError("");
@@ -938,18 +952,20 @@ async function approveSheetImage() {
         const ordered = [...paths];
         if (front && engines.scene === "kling" && ordered.includes(front)) {
           ordered.splice(ordered.indexOf(front), 1);
-          // Without a master, Kling takes the first photo as the base and the next as the face.
-          ordered.splice(baseId ? 0 : 1, 0, front);
+          // When a location occupies image 1, all subject photos belong to the element.
+          ordered.splice(locationGuide?.url ? 0 : 1, 0, front);
         }
-        image = await generateWithFal(engines.scene, combinedPrompt, identity.id, ordered, baseId,
+        image = await generateWithFal(engines.scene, combinedPrompt, identity.id, ordered,
+          locationGuide?.url ? selectedEnvironmentId : undefined,
           engines.scene === "kling" ? {
             resolution: klingResolution,
             poseId: guidePath && guide?.url ? selectedPoseId : undefined,
           } : undefined);
       } else {
         const bucket = client.storage.from("identity-references");
+        const inputs = locationGuide?.url ? [...paths.slice(0, 11), environmentPath] : paths;
         const referenceImages = await Promise.all(
-          paths.map(async (path) => {
+          inputs.map(async (path) => {
             const { data, error } = await bucket.createSignedUrl(path, 60 * 60);
             if (error || !data?.signedUrl) {
               throw new Error("No se pudieron cargar todas las referencias. Inténtalo de nuevo.");
@@ -1388,7 +1404,6 @@ async function deleteGeneration(item: {
       .from("identity-references")
       .remove([row.image_path]);
 
-    if (masterId === item.id) setMasterId("");
     setGenerationHistory((current) =>
       current.filter((generation) => generation.id !== item.id)
     );
@@ -2249,7 +2264,6 @@ const downloadIdentitySheet = async () => {
           change={model => {
             engines.setScene(model);
             setImageError("");
-            if (model === "openai") setMasterId("");
           }} />
        
         {engines.scene === "kling" && (
@@ -2270,7 +2284,6 @@ const downloadIdentitySheet = async () => {
               value={selectedIdentityId}
               disabled={isGeneratingImage}
               onChange={(event) => {
-                setMasterId("");
                 setSelectedIdentityId(event.target.value);
                 setGeneratedImage("");
                 setImageError("");
@@ -2334,7 +2347,11 @@ const downloadIdentitySheet = async () => {
               id="scene-environment"
               disabled={isGeneratingImage}
               value={selectedEnvironmentId}
-              onChange={(event) => setSelectedEnvironmentId(event.target.value)}
+              onChange={(event) => {
+                setSelectedEnvironmentId(event.target.value);
+                setGeneratedImage("");
+                setImageError("");
+              }}
             >
               <option value="">Selecciona un ambiente</option>
               {environments.map((item) => (
@@ -2343,34 +2360,27 @@ const downloadIdentitySheet = async () => {
                 </option>
               ))}
             </select>
+            {environmentPath && <div aria-live="polite" className="description">
+              {loadingLocation ? "Buscando foto del ambiente…" : locationGuide?.url ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <img src={locationGuide.url} alt="Ambiente seleccionado" width={96} height={72}
+                    style={{ objectFit: "contain", borderRadius: 6 }} />
+                  <span>Se usará esta foto para el escenario y la luz.</span>
+                </div>
+              ) : "Sin foto disponible. Se usará la descripción del ambiente."}
+            </div>}
           </div>
         </div>
-        
-        {engines.scene !== "openai" && sceneHistory.length > 0 && (
-          <div className="scene-field">
-            <label htmlFor="master-photo">Foto base de la galería (opcional)</label>
-            <select id="master-photo" value={masterId} disabled={isGeneratingImage}
-              onChange={e => setMasterId(e.target.value)}>
-              <option value="">Crear una escena nueva</option>
-              {sceneHistory.map(item => <option key={item.id} value={item.id}>
-                {item.engine} · {new Date(item.createdAt).toLocaleString("es-MX")}
-              </option>)}
-            </select>
-            {sceneHistory.filter(item => item.id === masterId).map(item =>
-              <img key={item.id} src={item.image} width={110} alt="Foto base de la sesión"
-                style={{ borderRadius: 10, marginTop: 10 }} />)}
-            <p className="description">Usa la misma foto base en cada toma para conservar el escenario y la luz.</p>
-          </div>
-        )}
+
         <button
           type="button"
           className="scene-generate-button"
           onClick={generateImage}
-          disabled={isGeneratingImage || loadingGuide || engines.ready === null}
+          disabled={isGeneratingImage || preparingScene || engines.ready === null}
           aria-busy={isGeneratingImage}
         >
           {engines.ready === null ? "Cargando motores…" :
-            loadingGuide ? "Preparando pose…" : isGeneratingImage ? "Generando imagen…" : "Generar imagen"}
+            preparingScene ? "Preparando referencias…" : isGeneratingImage ? "Generando imagen…" : "Generar imagen"}
         </button>
         {imageError && <p role="alert">{imageError}</p>}
 

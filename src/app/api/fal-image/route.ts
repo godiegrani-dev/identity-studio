@@ -21,16 +21,16 @@ function fail(error: string, status: number) {
   return Response.json({ error }, { status });
 }
 
-function buildInput(model: FalModel, text: string, refs: string[], master?: string, pose?: string, resolution = "1K") {
+function buildInput(model: FalModel, text: string, refs: string[], location?: string, pose?: string, resolution = "1K") {
   const common = { num_images: 1, sync_mode: true, output_format: "jpeg" };
-  const image_urls = master ? [master, ...refs] : refs;
+  const image_urls = location ? [location, ...refs] : refs;
   if (model === "kling") {
     const [base, ...angles] = image_urls;
     const first = pose ? "@Image1" : "@Image";
     const subject = angles.length ? "@Element1" : `the person in ${first}`;
-    const direction = master
-      ? `Use ${first} for setting and light only. Ignore its pose.`
-      : `Use ${first} for identity only.`;
+    const direction = location
+      ? `Match ${first} setting and light only. Ignore its people.`
+      : `Use ${first} for identity only. Ignore its background.`;
     const motion = pose
       ? "Match @Image2 body pose, hands, legs and gaze only. Ignore its face, outfit and setting."
       : "Follow the requested pose instead of reference poses.";
@@ -45,8 +45,8 @@ function buildInput(model: FalModel, text: string, refs: string[], master?: stri
     };
   }
 
-  const prompt = master
-    ? `Use Image 1 as the scene master. Preserve furniture, lighting and layout unless directed otherwise. Use the remaining images for the subject's identity.\n${text}`
+  const prompt = location
+    ? `Recreate the setting, layout and lighting of Image 1. Ignore any people in Image 1. Use the remaining images for identity only and discard their backgrounds.\n${text}`
     : text;
   return model === "banana"
     ? { ...common, prompt, image_urls, resolution: "1K", aspect_ratio: "2:3", limit_generations: true }
@@ -70,34 +70,29 @@ export async function POST(request: Request) {
     if (error || !user) return fail("Tu sesión caducó. Vuelve a iniciar sesión.", 401);
 
     const body = await request.json().catch(() => null);
-    const { model, paths, identityId, masterId } = body ?? {};
+    const { model, paths, identityId, environmentId } = body ?? {};
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
     if (!isFalModel(model) || prompt.length < 3 || prompt.length > promptLimit(model))
       return fail("Revisa el motor y la longitud del prompt.", 400);
 
     const validId = (value: unknown) => typeof value === "string" && /^[a-f0-9-]{36}$/i.test(value);
     if (!validId(identityId) || !Array.isArray(paths) || !paths.length ||
-        paths.length > referenceLimit(model, !!masterId) ||
+        paths.length > referenceLimit(model, !!environmentId) ||
         !paths.every(p => typeof p === "string" && p.startsWith(`${user.id}/${identityId}/`) &&
           /^[a-zA-Z0-9._/-]+$/.test(p) && !p.split("/").includes("..")))
       return fail("Revisa las referencias de la identidad.", 400);
 
-    let masterPath: string | undefined;
-    if (masterId) {
-      if (!validId(masterId)) return fail("Foto base inválida.", 400);
-      const { data } = await client.from("generations").select("image_path")
-        .eq("owner_id", user.id).eq("identity_id", identityId).eq("id", masterId).maybeSingle();
-      if (!data?.image_path?.startsWith(`${user.id}/generations/`))
-        return fail("La foto base ya no está disponible para esta identidad.", 404);
-      masterPath = data.image_path;
-    }
+    if (environmentId !== undefined && !validId(environmentId))
+      return fail("El ambiente seleccionado no es válido.", 400);
+    const locationPath = environmentId
+      ? `${user.id}/library/environments/${environmentId}.jpg` : undefined;
     const bucket = client.storage.from("identity-references");
-    const urls = await Promise.all([...paths, ...(masterPath ? [masterPath] : [])].map(async path => {
+    const urls = await Promise.all([...paths, ...(locationPath ? [locationPath] : [])].map(async path => {
       const { data } = await bucket.createSignedUrl(path, 600);
       return data?.signedUrl;
     }));
     if (!urls.every((u): u is string => !!u)) return fail("No se pudieron preparar las referencias.", 422);
-    const master = masterPath ? urls.pop() : undefined;
+    const location = locationPath ? urls.pop() : undefined;
     let poseUrl: string | undefined;
     if (model === "kling" && body.poseId) {
       if (!validId(body.poseId)) return fail("La pose seleccionada no es válida.", 400);
@@ -105,7 +100,7 @@ export async function POST(request: Request) {
       if (!data?.signedUrl) return fail("No se pudo cargar la foto de pose. Vuelve a seleccionarla.", 422);
       poseUrl = data.signedUrl;
     }
-    const input = buildInput(model, prompt, urls, master, poseUrl, body.resolution === "2K" ? "2K" : "1K");
+    const input = buildInput(model, prompt, urls, location, poseUrl, body.resolution === "2K" ? "2K" : "1K");
     if (model === "kling" && input.prompt.length > 2500)
       return fail("La descripción supera el límite de Kling.", 400);
     const result = await fetch(`https://fal.run/${endpoints[model]}`, {

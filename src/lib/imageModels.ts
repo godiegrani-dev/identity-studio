@@ -17,8 +17,8 @@ export function promptLimit(model: ImageModel) {
   return model === "kling" ? 2300 : 12000;
 }
 
-export function referenceLimit(model: ImageModel, master: boolean) {
-  if (model === "kling") return master ? 4 : 5;
-  if (model === "seedream") return master ? 9 : 10;
+export function referenceLimit(model: ImageModel, hasEnvironment: boolean) {
+  if (model === "kling") return hasEnvironment ? 4 : 5;
+  if (model === "seedream") return hasEnvironment ? 9 : 10;
   return 12;
 }

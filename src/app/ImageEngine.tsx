@@ -52,7 +52,7 @@ export function EnginePicker({ value, change, busy, ready }: {
 }
 
 export async function generateWithFal(model: FalModel, prompt: string, identityId: string,
-  paths: string[], masterId?: string,
+  paths: string[], environmentId?: string,
   kling?: { resolution: "1K" | "2K"; poseId?: string }): Promise<string> {
   const session = await supabase?.auth.getSession();
   const token = session?.data.session?.access_token;
@@ -60,8 +60,8 @@ export async function generateWithFal(model: FalModel, prompt: string, identityI
   const response = await fetch("/api/fal-image", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ model, prompt, identityId, masterId, ...kling,
-      paths: paths.slice(0, referenceLimit(model, !!masterId)) }),
+    body: JSON.stringify({ model, prompt, identityId, environmentId, ...kling,
+      paths: paths.slice(0, referenceLimit(model, !!environmentId)) }),
   });
   if (response.ok && response.headers.get("content-type") === "image/jpeg") {
     const blob = await response.blob();
