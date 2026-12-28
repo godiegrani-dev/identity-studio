@@ -3,16 +3,22 @@ import { imageModels, referenceLimit, type ImageModel, type FalModel } from "@/l
 import { supabase } from "@/lib/supabase";
 
 export function useImageEngines() {
-  const [ready, setReady] = useState<boolean | null>(null);
+  const [ready, setReady] = useState<boolean | null | "unreachable">(null);
   const [scene, setScene] = useState<ImageModel>("openai");
   const [sheet, setSheet] = useState<ImageModel>("openai");
   useEffect(() => {
     let active = true;
-    fetch("/api/fal-image", { cache: "no-store" }).then(r => r.json()).then(data => {
+    fetch("/api/fal-image", { cache: "no-store", signal: AbortSignal.timeout?.(12000) })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (typeof data?.configured !== "boolean") throw new Error();
+        return data;
+      }).then(data => {
       if (!active) return;
       setReady(!!data.configured);
       if (data.configured) setScene("kling");
-    }).catch(() => { if (active) setReady(false); });
+    }).catch(() => { if (active) setReady("unreachable"); });
     return () => { active = false; };
   }, []);
   return { ready, scene, setScene, sheet, setSheet };
@@ -22,19 +28,23 @@ export function EnginePicker({ value, change, busy, ready }: {
   value: ImageModel;
   change: (model: ImageModel) => void;
   busy: boolean;
-  ready: boolean | null;
+  ready: boolean | null | "unreachable";
 }) {
   return <div className="scene-field">
     <label>Motor de imagen
       <select value={value} disabled={busy || ready === null}
         onChange={e => change(e.target.value as ImageModel)}>
         {(Object.keys(imageModels) as ImageModel[]).map(key =>
-          <option key={key} value={key} disabled={key !== "openai" && !ready}>
+          <option key={key} value={key} disabled={key !== "openai" && ready !== true}>
             {imageModels[key]}{key !== "openai" ? " · fal.ai" : ""}
           </option>)}
       </select>
     </label>
-    {ready === false && <p className="description">Para activar los otros motores, configura FAL_KEY en Vercel y vuelve a desplegar.</p>}
+    {ready === false && <p className="description">Este despliegue no detecta FAL_KEY. En Vercel revisa que la variable tenga valor en Preview para feat/inicio-estudio y vuelve a desplegar esa rama.</p>}
+    {ready === "unreachable" && <p role="alert" className="description">
+      No se pudo consultar la configuración de fal.ai. Recarga la página y comprueba tu conexión. Puedes seguir usando OpenAI.
+    </p>}
+    {ready === true && <p className="description">Clave de fal.ai detectada en el servidor.</p>}
     {value !== "openai" && <p className="description">
       Al generar, se enviarán el prompt y las fotos de referencia a fal.ai. Se usará tu saldo para una imagen vertical.
     </p>}
