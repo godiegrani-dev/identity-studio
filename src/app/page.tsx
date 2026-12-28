@@ -244,8 +244,6 @@ export default function Home() {
   const [references, setReferences] = useState<ReferenceImage[]>([]);
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
-  const [editScene, setEditScene] = useState("Editorial elegante");
-  const [editPose, setEditPose] = useState("De pie, desenfadada");
   const [extraReferences, setExtraReferences] = useState<File[]>([]);
   const [savingEdits, setSavingEdits] = useState(false);
   const [editFace, setEditFace] = useState("");
@@ -1576,8 +1574,6 @@ async function saveIdentityEdits() {
 
     const updatedProfile = {
     ...selectedIdentity.profile_json,
-    scene: editScene || undefined,
-    pose: editPose || undefined,
     images: [...currentPaths, ...uploadedPaths],
     visualDna: {
     ...selectedIdentity.profile_json?.visualDna,
@@ -2646,17 +2642,6 @@ const downloadIdentitySheet = async () => {
             {new Date(selectedIdentity.created_at).toLocaleDateString("es-MX")}
           </p>
 
-          <div className="profile-settings">
-            <p>
-              <strong>Estilo de escena:</strong>{" "}
-              {selectedIdentity.profile_json?.scene ?? "No especificado"}
-            </p>
-            <p>
-              <strong>Pose o acción:</strong>{" "}
-              {selectedIdentity.profile_json?.pose ?? "No especificada"}
-            </p>
-          </div>
-
 <div className="identity-actions">
   <button
     type="button"
@@ -2665,12 +2650,6 @@ const downloadIdentitySheet = async () => {
       setAnalysisError("");
       setAnalysisReady(false);
       setEditName(selectedIdentity.name);
-      setEditScene(
-        selectedIdentity.profile_json?.scene ?? ""
-      );
-      setEditPose(
-        selectedIdentity.profile_json?.pose ?? ""
-      );
       setEditFace(selectedIdentity.profile_json?.visualDna?.face ?? "");
       setEditHairEyes(
         selectedIdentity.profile_json?.visualDna?.hairEyes ?? ""
@@ -2704,35 +2683,6 @@ const downloadIdentitySheet = async () => {
       onChange={(event) => setEditName(event.target.value)}
       placeholder="Nombre de la identidad"
     />
-
-    <label htmlFor="edit-scene">Estilo de escena</label>
-    <select
-      id="edit-scene"
-      value={editScene}
-      onChange={(event) => setEditScene(event.target.value)}
-    >
-      <option value="">Sin especificar</option>
-      <option>Editorial elegante</option>
-      <option>Moda urbana</option>
-      <option>Retrato cinematográfico</option>
-      <option>Estilo de vida mediterráneo</option>
-      <option>Fantasía realista</option>
-    </select>
-
-    <label htmlFor="edit-pose">Pose o acción</label>
-    <select
-      id="edit-pose"
-      value={editPose}
-      onChange={(event) => setEditPose(event.target.value)}
-    >
-      <option value="">Sin especificar</option>
-      <option>De pie, desenfadada</option>
-      <option>Sentada con elegancia</option>
-      <option>Caminando</option>
-      <option>Sonriendo a la cámara</option>
-      <option>Actitud rockera</option>
-      <option>Pose editorial dinámica</option>
-    </select>
 
 <h3>ADN visual</h3>
 <p className="description">
