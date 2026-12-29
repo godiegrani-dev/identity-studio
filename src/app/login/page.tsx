@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "signup">("signup");
+  const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
@@ -67,7 +67,7 @@ export default function LoginPage() {
   return (
     <main className="studio">
       <header className="topbar">
-        <div className="brand-mark">?</div>
+        <div className="brand-mark" aria-hidden="true">IS</div>
         <div>
           <h1>IDENTITY STUDIO</h1>
           <p>Tu espacio creativo privado</p>
@@ -159,3 +159,4 @@ export default function LoginPage() {
     </main>
   );
 }
+

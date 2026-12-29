@@ -805,3 +805,26 @@ footer {
   margin-block: 6px;
 }
 .engine-options select { width: 100%; min-width: 0; }
+
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.studio .brand-mark {
+  background: #28261f url("/is-192.png") center / cover;
+  color: transparent;
+  flex: none;
+}
+.studio-launch { text-align: center; margin-top: 18vh; color: var(--muted); }
+.studio-launch .brand-mark { width: 84px; height: 84px; margin: auto; border-radius: 22px; }
+.studio-launch h2 { font: 34px Georgia, serif; color: var(--foreground); margin: 16px 0 8px; }
+.install-guide { margin-top: 22px; border-top: 1px solid var(--border); font-size: 15px; }
+.install-guide summary { padding: 14px 0; cursor: pointer; font-weight: 600; }
+.install-guide p { margin: 0 0 10px; color: #625746; line-height: 1.5; }
+@media (max-width: 760px) {
+  .studio :is(input, select, textarea) { font-size: 16px; max-width: 100%; min-width: 0; }
+  .studio :is(.studio-exit, .studio-nav select, .button, .scene-generate-button) { min-height: 44px; }
+  .studio .studio-nav select { max-width: 65%; }
+  .studio :is(.workspace, .panel, .scene-combiner, .library-section) { min-width: 0; overflow-wrap: anywhere; }
+  .studio .topbar { padding: 14px 0; gap: 8px; }
+}

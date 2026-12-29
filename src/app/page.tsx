@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { InstallGuide } from "./MobileApp";
 import { useRouter } from "next/navigation";
 import LibraryGrid, { prepareCover, uploadCover, removeLibraryItem, type Library } from "./LibraryGrid";
 import { supabase } from "@/lib/supabase";
@@ -1987,7 +1988,7 @@ const downloadIdentitySheet = async () => {
         <button type="button" className="studio-exit" onClick={signOut}>Salir</button>
       </header>
 
-      {loading ? <p role="status">Cargando tu espacio…</p> : (
+      {loading ? <div className="studio-launch" role="status"><span className="brand-mark" aria-hidden="true">IS</span><h2>Identity Studio</h2>Cargando tu espacio…</div> : (
         <>
           {current ? (
             <nav className="studio-nav" aria-label="Secciones">
@@ -2029,6 +2030,7 @@ const downloadIdentitySheet = async () => {
                   );
                 })}
               </nav>
+              <InstallGuide />
             </section>
           )}
           {message && <p className="studio-message" role="status">{message}</p>}
