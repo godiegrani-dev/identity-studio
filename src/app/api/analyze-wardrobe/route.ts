@@ -59,7 +59,20 @@ export async function POST(request: Request) {
         "material aparente y material confirmado. Ignora la identidad de la persona " +
         "y céntrate en prendas, silueta, corte, longitud, colores, patrones, " +
         "texturas aparentes, cierres visibles, capas, calzado y accesorios. " +
-        "Si algo no se distingue, indícalo con cautela. Responde en español.",
+        "Si algo no se distingue, indícalo con cautela. Responde en español. " +
+        "Identifica primero el tipo de prendas a partir de su diseño. Si hay " +
+        "lencería, un bikini u otra prenda de baño, redacta tanto el nombre " +
+        "como la descripción en tono neutro de catálogo de moda. Conserva la " +
+        "categoría real y el diseño visible. Si no puedes distinguir entre " +
+        "lencería y traje de baño, describe las piezas sin atribuirles un uso. " +
+        "Empieza por las piezas y colores principales. Detalla el corte, los " +
+        "tirantes, las costuras, los ribetes, el encaje, los estampados y los " +
+        "cierres que se vean. Describe la cobertura y la transparencia como " +
+        "propiedades de la prenda, solo cuando sean evidentes. No inventes " +
+        "forro, opacidad ni piezas adicionales. Omite referencias a la anatomía, " +
+        "la piel expuesta, la actitud o el atractivo de la persona. Evita " +
+        "adjetivos sugerentes. No agregues instrucciones de escena ni comentarios " +
+        "sobre este análisis.",
       input: [
         {
           role: "user",
@@ -70,9 +83,8 @@ export async function POST(request: Request) {
                 "Analiza el vestuario de esta imagen. Devuelve un nombre breve " +
                 "para el conjunto y una descripción reutilizable para prompts de " +
                 "fotografía. Incluye prendas principales, corte y silueta, colores, " +
-                "texturas aparentes, calzado y accesorios visibles. No describas " +
-                "el rostro, la identidad, la pose ni el entorno, salvo cuando " +
-                "un detalle sea necesario para describir cómo se lleva una prenda.",
+                "texturas aparentes, calzado y accesorios visibles. Limita la " +
+                "descripción al vestuario. Omite el rostro, la identidad, la pose y el entorno.",
             },
             {
               type: "input_image",
@@ -118,3 +130,4 @@ export async function POST(request: Request) {
     );
   }
 }
+
