@@ -1,6 +1,7 @@
 
 "use client";
 
+import { sceneError } from "@/lib/sceneError";
 import { interactions } from "@/lib/pairScene";
 import { klingPortraits } from "@/lib/klingPair";
 import { useEffect, useRef, useState } from "react";
@@ -768,7 +769,7 @@ async function approveSheetImage() {
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(data.error || "No se pudo generar la imagen.");
+          throw new Error(sceneError(data.error || "No se pudo generar la imagen.", response.status, engines.ready === true));
         }
         image = data.image;
       }

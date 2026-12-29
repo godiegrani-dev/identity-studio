@@ -1,3 +1,4 @@
+import { sceneError } from "@/lib/sceneError";
 import type { OpenAIQuality } from "@/lib/openaiQuality";
 import type { GenerationSpec } from "./api/generationText";
 import { useEffect, useState } from "react";
@@ -95,7 +96,8 @@ export async function generateWithFal(model: FalModel, spec: GenerationSpec, ide
   }
   const data = await response.json().catch(() => null);
   if (!response.ok || !data?.image?.startsWith("data:image/jpeg;base64,")) {
-    throw new Error(data?.error || "Revisa el historial de fal.ai antes de repetir la solicitud.");
+    const message = data?.error || "Revisa el historial de fal.ai antes de repetir la solicitud.";
+    throw new Error(sceneError(message, response.status, spec.kind === "scene"));
   }
   return data.image;
 }
