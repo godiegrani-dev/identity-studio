@@ -9,6 +9,7 @@ import { extractDna, renderView, sheetViews, type Identity, type Profile } from 
 import SheetReview from "./SheetReview";
 import { InstallGuide } from "./MobileApp";
 import { useRouter } from "next/navigation";
+import LibraryPreview from "./LibraryPreview";
 import LibraryGrid, { prepareCover, uploadCover, removeLibraryItem, type Library } from "./LibraryGrid";
 import { supabase } from "@/lib/supabase";
 
@@ -272,14 +273,28 @@ async function deleteLibraryItem(library: Library, item: { id: string; name: str
   }
 }
 
+const [preview, setPreview] = useState<{
+  form: HTMLFormElement; library: Library; name: string; description: string; owner: string;
+} | null>(null);
+
+function submitLibrary(form: HTMLFormElement, library: Library, name: string, description: string, file: File | null, skip: boolean) {
+  if (saving || preview) return;
+  if (!file && !skip && name.trim() && userId) {
+    setMessage("");
+    setPreview({ form, library, name: name.trim(), description: description.trim(), owner: userId });
+    return;
+  }
+  void saveLibraryItem(form, library, name, description, file);
+}
+
 async function saveLibraryItem(
-  form: HTMLFormElement, library: Library, rawName: string, rawDescription: string, file: File | null
-) {
-  if (!supabase || !userId || saving) return;
+  form: HTMLFormElement, library: Library, rawName: string, rawDescription: string, file: File | null, approved = false
+): Promise<boolean> {
+  if (!supabase || !userId || saving) return false;
   const name = rawName.trim();
   if (!name) {
     setMessage("Escribe un nombre antes de guardar.");
-    return;
+    return false;
   }
 
   setSaving(true);
@@ -295,10 +310,12 @@ async function saveLibraryItem(
 
     const item = data as LibraryItem;
     let message = "Guardado correctamente en la biblioteca.";
+    let complete = true;
     if (cover) {
       try {
         await uploadCover(userId, library, item.id, cover);
       } catch {
+        complete = false;
         message = "Se guardaron el nombre y la descripción. La foto no se pudo guardar. Usa «Adjuntar imagen» en la tarjeta.";
       }
     }
@@ -323,8 +340,11 @@ async function saveLibraryItem(
     }
     form.reset();
     setMessage(message);
+    return complete;
   } catch (err) {
+    if (approved) throw err;
     setMessage(err instanceof Error ? err.message : "No se pudo guardar en la biblioteca.");
+    return false;
   } finally {
     setSaving(false);
   }
@@ -1832,6 +1852,9 @@ const downloadIdentitySheet = async () => {
             </section>
           )}
           {message && <p className="studio-message" role="status">{message}</p>}
+      {preview && preview.owner === userId && <LibraryPreview kind={preview.library}
+        initial={{name:preview.name,description:preview.description}} close={() => setPreview(null)}
+        approve={(draft,file) => saveLibraryItem(preview.form,preview.library,draft.name,draft.description,file,true)} />}
       <section hidden={section !== "vestuarios"} className="library-section">
         <h2>Biblioteca de vestuarios</h2>
         <p>Guarda conjuntos para reutilizarlos en futuras escenas.</p>
@@ -1839,7 +1862,8 @@ const downloadIdentitySheet = async () => {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void saveLibraryItem(event.currentTarget, "wardrobes", wardrobeName, wardrobeDescription, wardrobeImage);
+            submitLibrary(event.currentTarget, "wardrobes", wardrobeName, wardrobeDescription, wardrobeImage,
+              (event.nativeEvent as SubmitEvent).submitter?.getAttribute("name") === "text-only");
           }}
         >
         
@@ -1872,7 +1896,7 @@ const downloadIdentitySheet = async () => {
   <p className="description">{wardrobeAnalysisError}</p>
   )}
 
-          <p className="cover-note">Al guardar, la foto seleccionada se conservará como miniatura privada.</p>
+          {wardrobeImage && <p className="cover-note">Al guardar, la foto seleccionada se conservará como miniatura privada.</p>}
           <label htmlFor="wardrobe-name">Nombre del vestuario</label>
           <input
             id="wardrobe-name"
@@ -1893,9 +1917,12 @@ const downloadIdentitySheet = async () => {
             rows={4}
           />
 
+          {!wardrobeImage && <p className="cover-note">La vista previa usa saldo de OpenAI en calidad baja. Podrás pedir cambios antes de guardar.</p>}
           <button type="submit" disabled={saving || analyzingWardrobe}>
-            {saving ? "Guardando..." : "Guardar vestuario"}
+            {saving ? "Guardando…" : wardrobeImage ? "Guardar vestuario" : "Generar vista previa"}
           </button>
+          {!wardrobeImage && <button type="submit" name="text-only" className="skip-preview"
+            disabled={saving || analyzingWardrobe}>Guardar solo texto</button>}
         </form>
 
         <h3>Vestuario guardado</h3>
@@ -1915,7 +1942,8 @@ const downloadIdentitySheet = async () => {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void saveLibraryItem(event.currentTarget, "poses", poseName, poseDescription, poseImage);
+            submitLibrary(event.currentTarget, "poses", poseName, poseDescription, poseImage,
+              (event.nativeEvent as SubmitEvent).submitter?.getAttribute("name") === "text-only");
           }}
         >
         
@@ -1948,7 +1976,7 @@ const downloadIdentitySheet = async () => {
   <p className="description">{poseAnalysisError}</p>
 )}
 
-          <p className="cover-note">Al guardar, la foto seleccionada se conservará como miniatura privada.</p>
+          {poseImage && <p className="cover-note">Al guardar, la foto seleccionada se conservará como miniatura privada.</p>}
           <label htmlFor="pose-name">Nombre de la pose</label>
           <input
             id="pose-name"
@@ -1969,9 +1997,12 @@ const downloadIdentitySheet = async () => {
             rows={4}
           />
 
+          {!poseImage && <p className="cover-note">La vista previa usa saldo de OpenAI en calidad baja. Podrás pedir cambios antes de guardar.</p>}
           <button type="submit" disabled={saving || analyzingPose}>
-            {saving ? "Guardando..." : "Guardar pose"}
+            {saving ? "Guardando…" : poseImage ? "Guardar pose" : "Generar vista previa"}
           </button>
+          {!poseImage && <button type="submit" name="text-only" className="skip-preview"
+            disabled={saving || analyzingPose}>Guardar solo texto</button>}
         </form>
 
         <h3>Poses guardadas</h3>
@@ -1991,7 +2022,8 @@ const downloadIdentitySheet = async () => {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void saveLibraryItem(event.currentTarget, "environments", environmentName, environmentDescription, environmentImage);
+            submitLibrary(event.currentTarget, "environments", environmentName, environmentDescription, environmentImage,
+              (event.nativeEvent as SubmitEvent).submitter?.getAttribute("name") === "text-only");
           }}
         >
         
@@ -2026,7 +2058,7 @@ const downloadIdentitySheet = async () => {
   <p className="description">{environmentAnalysisError}</p>
 )}
 
-          <p className="cover-note">Al guardar, la foto seleccionada se conservará como miniatura privada.</p>
+          {environmentImage && <p className="cover-note">Al guardar, la foto seleccionada se conservará como miniatura privada.</p>}
           <label htmlFor="environment-name">Nombre del ambiente</label>
           <input
             id="environment-name"
@@ -2047,9 +2079,12 @@ const downloadIdentitySheet = async () => {
             rows={4}
           />
 
+          {!environmentImage && <p className="cover-note">La vista previa usa saldo de OpenAI en calidad baja. Podrás pedir cambios antes de guardar.</p>}
           <button type="submit" disabled={saving || analyzingEnvironment}>
-            {saving ? "Guardando..." : "Guardar ambiente"}
+            {saving ? "Guardando…" : environmentImage ? "Guardar ambiente" : "Generar vista previa"}
           </button>
+          {!environmentImage && <button type="submit" name="text-only" className="skip-preview"
+            disabled={saving || analyzingEnvironment}>Guardar solo texto</button>}
         </form>
 
         <h3>Ambientes guardados</h3>
