@@ -1922,8 +1922,12 @@ const downloadIdentitySheet = async () => {
         >
         
 <label htmlFor="wardrobe-image">Imagen de referencia del vestuario</label>
+<p className="cover-note" id="wardrobe-notice">
+  Cada IA interpreta la foto de referencia de forma distinta. El corte, los colores y las texturas del vestuario pueden variar.
+</p>
 <input
   id="wardrobe-image"
+  aria-describedby="wardrobe-notice"
   disabled={saving || analyzingWardrobe}
   type="file"
   accept="image/jpeg,image/png,image/webp"
@@ -1994,8 +1998,12 @@ const downloadIdentitySheet = async () => {
         >
         
 <label htmlFor="pose-image">Imagen de referencia de la pose</label>
+<p className="cover-note" id="pose-notice">
+  Cada IA interpreta la foto de referencia de forma distinta. La postura, los gestos y la posición de las manos pueden variar.
+</p>
 <input
   id="pose-image"
+  aria-describedby="pose-notice"
   disabled={saving || analyzingPose}
   type="file"
   accept="image/jpeg,image/png,image/webp"
@@ -2066,8 +2074,12 @@ const downloadIdentitySheet = async () => {
         >
         
 <label htmlFor="environment-image">Imagen de referencia del entorno</label>
+<p className="cover-note" id="environment-notice">
+  Cada IA interpreta la foto de referencia de forma distinta. La iluminación, los colores y la distribución del espacio pueden variar.
+</p>
 <input
   id="environment-image"
+  aria-describedby="environment-notice"
   disabled={saving || analyzingEnvironment}
   type="file"
   accept="image/jpeg,image/png,image/webp"
