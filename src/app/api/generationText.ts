@@ -1,3 +1,4 @@
+import { portraitOrder, sharedInteraction } from "@/lib/pairScene";
 import "server-only";
 import { promptLimit, type ImageModel } from "@/lib/imageModels";
 import type { Profile } from "../sheet";
@@ -203,18 +204,19 @@ function pairText(scene: Scene, engine: ImageModel) {
     const clean = (text || "").trim().replace(/@(Image|Element)/gi, "$1");
     return clean.length <= size ? clean : clean.slice(0, size - 1) + "…";
   }
-  function person(subject: Person, index: number, side: string, start: number, n: number) {
-    const ref = kling ? "@Element" + index : n === 1 ? "Image " + start : "Images " + start + "–" + (start+n-1);
+  const refs = portraitOrder(pair.firstCount, pair.secondCount);
+  function person(subject: Person, index: number, side: string, numbers: number[]) {
+    const ref = kling ? "@Element" + index : "primary likeness Image " + numbers[0] +
+      (numbers.length > 1 ? ", additional views " + numbers.slice(1).join(", ") : "");
     const dna = subject.visualDna;
     const traits = kling
       ? [clip(dna?.face, 125), clip(dna?.hairEyes, 125), clip(dna?.distinctiveFeatures, 55), clip(dna?.physique, 35)].filter(Boolean).join(" ")
-      : [dna?.face,dna?.hairEyes,dna?.physique,dna?.distinctiveFeatures,dna?.identityLock]
+      : [dna?.face,dna?.hairEyes,dna?.physique,dna?.distinctiveFeatures]
         .map(t => clip(t, 380)).filter(Boolean).join(" ");
     const describe = (item: Selection | undefined) => item && [item.name,item.description].filter(Boolean).join(". ");
     return [
-      ref + " only, viewer's " + side + ". " + traits,
+      "Persona " + index + " (" + ref + "), viewer's " + side + ". " + traits,
       "Outfit: " + (clip(describe(subject.wardrobe), kling ? 205 : 1050) || "editorial styling"),
-      "Pose: " + (clip(describe(subject.pose), kling ? 145 : 850) || "natural posture"),
     ].join("\n");
   }
   const last = pair.firstCount + pair.secondCount + 1;
@@ -223,10 +225,10 @@ function pairText(scene: Scene, engine: ImageModel) {
     : kling ? "@Image1 matches @Element1. @Image2 matches @Element2. Faces only." : "";
   return [
     kling ? "Full-body photo of two adults, shoes visible. Match each face and hair to its own element. Never blend or swap features. Ignore reference outfits, poses and backgrounds." :
-    "One full-body fashion photograph of exactly two adults. Show both pairs of shoes. Keep faces, builds and outfits separate. Ignore reference poses and backgrounds. No collage.",
-    person(scene, 1, pair.firstSide, 1, pair.firstCount),
-    person(pair.second, 2, pair.firstSide === "left" ? "right" : "left", pair.firstCount+1, pair.secondCount),
-    "Interaction: " + clip(pair.interaction, 110),
+    "One full-body photograph of exactly two adults. Image 1 and Image 2 show DIFFERENT people. Match both faces equally, keeping the original facial structure, hair color, age and build of each. Never average or swap faces. Ignore reference outfits, poses and backgrounds. Both faces clearly visible, shoes in frame, no collage.",
+    person(scene, 1, pair.firstSide, refs.first),
+    person(pair.second, 2, pair.firstSide === "left" ? "right" : "left", refs.second),
+    "Shared pose for both people, keeping assigned sides: " + sharedInteraction(pair.interaction),
     "Shared setting: " + (clip(scene.environment && [scene.environment.name,scene.environment.description].join(". "), kling ? 225 : 1200) || "coherent editorial scene"),
     guide,
   ].filter(Boolean).join("\n");

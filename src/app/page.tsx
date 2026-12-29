@@ -1,6 +1,7 @@
 
 "use client";
 
+import { interactions } from "@/lib/pairScene";
 import { klingPortraits } from "@/lib/klingPair";
 import { useEffect, useRef, useState } from "react";
 import { extractDna, renderView, sheetViews, type Identity, type Profile } from "./sheet";
@@ -55,8 +56,8 @@ function pairReferences(identity: Identity, engine: "kling" | "openai" | "banana
   const approved = identity.profile_json.visualSheet ?? {};
   const originals = identity.profile_json.images ?? [];
   return Array.from(new Set([
-    approved["face-front"], originals[0], approved["body-front"],
-    approved["face-left-three-quarter"], approved["face-right-three-quarter"],
+    approved["face-front"], originals[0],
+    approved["face-left-three-quarter"], approved["face-right-three-quarter"], approved["body-front"],
     ...originals, ...Object.values(approved),
   ].filter((path): path is string => !!path))).slice(0, 5);
 }
@@ -167,16 +168,15 @@ export default function Home() {
   const [poses, setPoses] = useState<LibraryItem[]>([]);
   const [selectedPoseId, setSelectedPoseId] = useState("");
   const [klingResolution, setKlingResolution] = useState<"1K" | "2K">("1K");
-  const selectedPose = poses.find(item => item.id === selectedPoseId);
+  const [paired, setPaired] = useState(false);
+  const selectedPose = paired ? undefined : poses.find(item => item.id === selectedPoseId);
   const guidePath = engines.scene === "kling" && selectedPose && userId
     ? `${userId}/library/poses/${selectedPoseId}.jpg` : "";
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState("");
-  const [paired, setPaired] = useState(false);
   const [partnerId, setPartnerId] = useState("");
-  const [partnerPose, setPartnerPose] = useState("");
   const [partnerWardrobe, setPartnerWardrobe] = useState("");
   const [firstSide, setFirstSide] = useState<"left" | "right">("left");
-  const [interaction, setInteraction] = useState("Posan juntas mirando a la cámara");
+  const [interaction, setInteraction] = useState(interactions[0]);
   const supportsPair = engines.scene === "openai" || engines.scene === "kling";
   const [selectedIdentityId, setSelectedIdentityId] = useState("");
   const [section, setSection] = useState<Section>("inicio");
@@ -723,7 +723,6 @@ async function approveSheetImage() {
         second: {
           name: partner.name, visualDna: partner.profile_json.visualDna,
           wardrobe: wardrobes.find(item => item.id === partnerWardrobe),
-          pose: poses.find(item => item.id === partnerPose),
         },
       } : undefined,
     };
@@ -2120,7 +2119,7 @@ const downloadIdentitySheet = async () => {
             </select>
           </div>
 
-          <div className="scene-field">
+          {!paired && <div className="scene-field">
             <label htmlFor="scene-pose">Pose</label>
             <select
               id="scene-pose"
@@ -2143,7 +2142,7 @@ const downloadIdentitySheet = async () => {
                 ? "Kling recibirá la descripción de la pose. La foto es solo una vista previa."
                 : "Esta pose no tiene descripción. Kling recibirá solo el nombre de la pose."}</span>
             </div>}
-          </div>
+          </div>}
 
           {paired && <div className="scene-field">
             <label htmlFor="first-side">Posición en la foto</label>
@@ -2157,8 +2156,8 @@ const downloadIdentitySheet = async () => {
         {supportsPair && <button type="button" className="text-button" style={{paddingBlock:12}}
           disabled={isGeneratingImage} onClick={() => {
             setPaired(!paired);
-            setPartnerId(""); setPartnerPose(""); setPartnerWardrobe("");
-            setFirstSide("left"); setInteraction("Posan juntas mirando a la cámara");
+            setPartnerId(""); setPartnerWardrobe("");
+            setFirstSide("left"); setInteraction(interactions[0]);
             setImageError(""); setGeneratedImage("");
           }}>{paired ? "− Quitar segunda identidad" : "+ Agregar segunda identidad"}</button>}
         {paired && <>
@@ -2182,25 +2181,17 @@ const downloadIdentitySheet = async () => {
                 {wardrobes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </div>
-            <div className="scene-field">
-              <label htmlFor="partner-pose">Pose de la persona 2</label>
-              <select id="partner-pose" disabled={isGeneratingImage} value={partnerPose}
-                onChange={e => setPartnerPose(e.target.value)}>
-                <option value="">Selecciona una pose</option>
-                {poses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-            </div>
           </div>
           <h3>Escena compartida</h3>
         </>}
         <div className="scene-fields" style={{marginTop: 12}}>
           {paired && <div className="scene-field">
-            <label htmlFor="interaction">Interacción</label>
-            <select id="interaction" disabled={isGeneratingImage} value={interaction} onChange={e => setInteraction(e.target.value)}>
-              {["Posan juntas mirando a la cámara", "Se miran", "Conversan", "Caminan lado a lado", "Se abrazan", "Cada persona mantiene su pose"].map(text =>
+            <label htmlFor="interaction">Pose o interacción en pareja</label>
+            <select id="interaction" disabled={isGeneratingImage} value={interaction} onChange={e => { setInteraction(e.target.value); setGeneratedImage(""); }}>
+              {interactions.map(text =>
                 <option key={text}>{text}</option>)}
             </select>
-            <p className="description">Elige poses compatibles. La foto se guardará en ambas galerías. Dos identidades requieren OpenAI o Kling.</p>
+            <p className="description">Una sola pose para ambas personas. La foto se guardará en las dos galerías.</p>
           </div>}
           <div className="scene-field">
             <label htmlFor="scene-environment">Ambiente</label>

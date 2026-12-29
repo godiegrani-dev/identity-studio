@@ -1,3 +1,4 @@
+import { portraitOrder } from "@/lib/pairScene";
 import { createClient } from "@supabase/supabase-js";
 import { resolveQuality } from "@/lib/openaiQuality";
 import { buildText } from "../generationText";
@@ -120,8 +121,12 @@ if (
         validatedUrls.push(parsedUrl);
       }
 
+      const orderedUrls = pair ? [
+        ...portraitOrder(pair.firstCount, pair.secondCount).order.map(i => validatedUrls[i]),
+        ...validatedUrls.slice(pair.firstCount + pair.secondCount),
+      ] : validatedUrls;
       const referenceFiles = await Promise.all(
-        validatedUrls.map(async (url, index) => {
+        orderedUrls.map(async (url, index) => {
           const response = await fetch(url, { cache: "no-store" });
 
           if (!response.ok) {
