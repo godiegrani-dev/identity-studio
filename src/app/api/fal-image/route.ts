@@ -1,3 +1,4 @@
+import { klingPairImages } from "@/lib/klingPair";
 import { buildText } from "../generationText";
 import { falFailure } from "@/lib/falFailure";
 import { createClient } from "@supabase/supabase-js";
@@ -29,13 +30,9 @@ function buildInput(model: FalModel, text: string, refs: string[], location?: st
   const image_urls = location ? [location, ...refs] : refs;
   if (model === "kling") {
     if (second) {
-      const element = ([front, ...angles]: string[]) => ({
-        frontal_image_url: front,
-        ...(angles.length ? { reference_image_urls: angles } : {}),
-      });
       return {
-        ...common, image_urls: [location || refs[0]], resolution, aspect_ratio: "2:3",
-        enable_safety_checker: true, elements: [element(refs), element(second)], prompt: text,
+        ...common, ...klingPairImages(refs, second, location), resolution, aspect_ratio: "2:3",
+        enable_safety_checker: true, prompt: text,
       };
     }
     const [base, ...angles] = image_urls;

@@ -206,20 +206,23 @@ function pairText(scene: Scene, engine: ImageModel) {
   function person(subject: Person, index: number, side: string, start: number, n: number) {
     const ref = kling ? "@Element" + index : n === 1 ? "Image " + start : "Images " + start + "–" + (start+n-1);
     const dna = subject.visualDna;
-    const traits = [dna?.face,dna?.hairEyes,dna?.physique,dna?.distinctiveFeatures,dna?.identityLock]
-      .map(t => clip(t, kling ? 60 : 380)).filter(Boolean).join(" ");
+    const traits = kling
+      ? [clip(dna?.face, 125), clip(dna?.hairEyes, 125), clip(dna?.distinctiveFeatures, 55), clip(dna?.physique, 35)].filter(Boolean).join(" ")
+      : [dna?.face,dna?.hairEyes,dna?.physique,dna?.distinctiveFeatures,dna?.identityLock]
+        .map(t => clip(t, 380)).filter(Boolean).join(" ");
     const describe = (item: Selection | undefined) => item && [item.name,item.description].filter(Boolean).join(". ");
     return [
       ref + " only, viewer's " + side + ". " + traits,
-      "Outfit: " + (clip(describe(subject.wardrobe), kling ? 240 : 1050) || "editorial styling"),
-      "Pose: " + (clip(describe(subject.pose), kling ? 165 : 850) || "natural posture"),
+      "Outfit: " + (clip(describe(subject.wardrobe), kling ? 205 : 1050) || "editorial styling"),
+      "Pose: " + (clip(describe(subject.pose), kling ? 145 : 850) || "natural posture"),
     ].join("\n");
   }
   const last = pair.firstCount + pair.secondCount + 1;
   const guide = scene.hasLocation
     ? (kling ? "@Image" : "Image " + last) + " is the setting and light only. Ignore any people in it."
-    : kling ? "@Image is also the first subject, not a third person." : "";
+    : kling ? "@Image1 matches @Element1. @Image2 matches @Element2. Faces only." : "";
   return [
+    kling ? "Full-body photo of two adults, shoes visible. Match each face and hair to its own element. Never blend or swap features. Ignore reference outfits, poses and backgrounds." :
     "One full-body fashion photograph of exactly two adults. Show both pairs of shoes. Keep faces, builds and outfits separate. Ignore reference poses and backgrounds. No collage.",
     person(scene, 1, pair.firstSide, 1, pair.firstCount),
     person(pair.second, 2, pair.firstSide === "left" ? "right" : "left", pair.firstCount+1, pair.secondCount),

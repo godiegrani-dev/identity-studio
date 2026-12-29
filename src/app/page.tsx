@@ -1,6 +1,7 @@
 
 "use client";
 
+import { klingPortraits } from "@/lib/klingPair";
 import { useEffect, useRef, useState } from "react";
 import { extractDna, renderView, sheetViews, type Identity, type Profile } from "./sheet";
 import SheetReview from "./SheetReview";
@@ -49,14 +50,15 @@ function sceneReferencePaths(identity: Identity, views: { id: string }[]) {
   return [...originals.slice(0, 12 - approved.size), ...approved].slice(0, 12);
 }
 
-function pairReferences(identity: Identity, max: number) {
+function pairReferences(identity: Identity, engine: "kling" | "openai" | "banana" | "seedream") {
+  if (engine === "kling") return klingPortraits(identity.profile_json);
   const approved = identity.profile_json.visualSheet ?? {};
   const originals = identity.profile_json.images ?? [];
   return Array.from(new Set([
     approved["face-front"], originals[0], approved["body-front"],
     approved["face-left-three-quarter"], approved["face-right-three-quarter"],
     ...originals, ...Object.values(approved),
-  ].filter((path): path is string => !!path))).slice(0, max);
+  ].filter((path): path is string => !!path))).slice(0, 5);
 }
 
 const destinations = [
@@ -696,9 +698,8 @@ async function approveSheetImage() {
       setImageError("Selecciona dos identidades distintas con OpenAI o Kling.");
       return;
     }
-    const max = engines.scene === "kling" ? 4 : 5;
-    const paths = partner ? pairReferences(identity, max) : sceneReferencePaths(identity, sheetViews);
-    const secondPaths = partner ? pairReferences(partner, max) : [];
+    const paths = partner ? pairReferences(identity, engines.scene) : sceneReferencePaths(identity, sheetViews);
+    const secondPaths = partner ? pairReferences(partner, engines.scene) : [];
     if (partner && !secondPaths.length) {
       setImageError("La segunda identidad no tiene referencias guardadas.");
       return;
