@@ -1,3 +1,5 @@
+import { createClient } from "@supabase/supabase-js";
+import { resolveQuality } from "@/lib/openaiQuality";
 import { buildText } from "../generationText";
 
 import OpenAI, { toFile } from "openai";
@@ -19,7 +21,20 @@ export async function POST(request: Request) {
       );
     }
 
+    const auth = request.headers.get("authorization");
+    if (!auth?.startsWith("Bearer ") || !auth.slice(7).trim())
+      return NextResponse.json({ error: "Inicia sesión para generar imágenes." }, { status: 401 });
+    const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    const { data: { user }, error } = await client.auth.getUser(auth.slice(7));
+    if (error || !user)
+      return NextResponse.json({ error: "Tu sesión caducó. Vuelve a iniciar sesión." }, { status: 401 });
+
     const body = await request.json();
+    const preview = process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development";
+    const quality = resolveQuality(preview, body?.quality, body?.spec?.kind, user.app_metadata?.premium_until);
     const prompt = buildText(body?.spec, "openai");
     if (!prompt) return NextResponse.json({error: "Revisa los datos de la imagen."}, {status: 400});
 
@@ -84,7 +99,7 @@ if (
           parsedUrl.protocol !== "https:" ||
           parsedUrl.origin !== supabaseOrigin ||
           !parsedUrl.pathname.startsWith(
-            "/storage/v1/object/sign/identity-references/"
+            `/storage/v1/object/sign/identity-references/${user.id}/`
           )
         ) {
           return NextResponse.json(
@@ -157,7 +172,7 @@ if (
         image: referenceFiles,
         prompt,
         size: "1024x1536",
-        quality: "low",
+        quality,
         n: 1,
         output_format: "jpeg",
         output_compression: 75,
@@ -167,7 +182,7 @@ if (
         model: "gpt-image-2.5-sunburst",
         prompt,
         size: "1024x1536",
-        quality: "low",
+        quality,
         n: 1,
         output_format: "jpeg",
         output_compression: 75,

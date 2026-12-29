@@ -1,6 +1,7 @@
+import type { OpenAIQuality } from "@/lib/openaiQuality";
 import { supabase } from "@/lib/supabase";
 import type { ImageModel } from "@/lib/imageModels";
-import { generateWithFal } from "./ImageEngine";
+import { generateWithFal, openAIHeaders } from "./ImageEngine";
 
 export type Profile = {
   scene?: string;
@@ -15,6 +16,7 @@ export type Profile = {
   };
   sheetBatch?: {
     engine: ImageModel;
+    quality?: OpenAIQuality;
     drafts: Record<string, string>;
     rejected: string[];
     revision: string;
@@ -91,7 +93,7 @@ export async function extractDna(paths: string[]) {
     return visualDna as Required<NonNullable<Profile["visualDna"]>>;
 }
 
-export async function renderView(identity: Identity, view: typeof sheetViews[number], engine: ImageModel) {
+export async function renderView(identity: Identity, view: typeof sheetViews[number], engine: ImageModel, quality?: OpenAIQuality) {
     const paths = identity.profile_json.images?.slice(0, 4) ?? [];
     if (!paths.length) throw new Error("Faltan las fotos de referencia.");
     const spec = { kind: "sheet" as const, viewId: view.id, visualDna: identity.profile_json.visualDna };
@@ -101,9 +103,9 @@ export async function renderView(identity: Identity, view: typeof sheetViews[num
 
     const response = await fetch("/api/generate-image", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await openAIHeaders(),
       body: JSON.stringify({
-        spec,
+        spec, quality,
         referenceImages: await signReferences(paths),
       }),
     });

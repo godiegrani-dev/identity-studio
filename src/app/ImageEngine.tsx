@@ -1,3 +1,4 @@
+import type { OpenAIQuality } from "@/lib/openaiQuality";
 import type { GenerationSpec } from "./api/generationText";
 import { useEffect, useState } from "react";
 import { imageModels, referenceLimit, type ImageModel, type FalModel } from "@/lib/imageModels";
@@ -5,6 +6,8 @@ import { supabase } from "@/lib/supabase";
 
 export function useImageEngines() {
   const [ready, setReady] = useState<boolean | null | "unreachable">(null);
+  const [sceneQuality, setSceneQuality] = useState<OpenAIQuality>("medium");
+  const [sheetQuality, setSheetQuality] = useState<OpenAIQuality>("low");
   const [scene, setScene] = useState<ImageModel>("openai");
   const [sheet, setSheet] = useState<ImageModel>("openai");
   useEffect(() => {
@@ -21,20 +24,25 @@ export function useImageEngines() {
     }).catch(() => { if (active) setReady("unreachable"); });
     return () => { active = false; };
   }, []);
-  return { ready, scene, setScene, sheet, setSheet };
+  return { sceneQuality, setSceneQuality, sheetQuality, setSheetQuality, ready, scene, setScene, sheet, setSheet };
 }
 
-export function EnginePicker({ value, change, busy, ready, paired }: {
+export function EnginePicker({ value, change, busy, ready, paired, quality, onQuality }: {
+  quality: OpenAIQuality;
+  onQuality: (quality: OpenAIQuality) => void;
   paired?: boolean;
   value: ImageModel;
   change: (model: ImageModel) => void;
   busy: boolean;
   ready: boolean | null | "unreachable";
 }) {
+  const preview = process.env.NEXT_PUBLIC_VERCEL_ENV === "preview" || process.env.NODE_ENV === "development";
+  const labels = { low: "Baja", medium: "Media", high: "Alta" };
   return <div className="scene-field">
     <details className="engine-options">
       <summary>
         Opciones avanzadas · <strong>{ready === null ? "Cargando…" : imageModels[value]}</strong>
+        {preview && value === "openai" && ready !== null && ` · Calidad ${labels[quality].toLowerCase()}`}
       </summary>
       <label>Motor de imagen
         <select value={value} disabled={busy || ready === null}
@@ -45,6 +53,14 @@ export function EnginePicker({ value, change, busy, ready, paired }: {
             </option>)}
         </select>
       </label>
+      {preview && value === "openai" && <label>Calidad de OpenAI
+        <select value={quality} disabled={busy || ready === null}
+          onChange={e => onQuality(e.target.value as OpenAIQuality)}>
+          <option value="low">Baja · Prueba rápida</option>
+          <option value="medium">Media · Básico</option>
+          <option value="high">Alta · Premium</option>
+        </select>
+      </label>}
     </details>
     {ready === false && <p className="description">Falta configurar la clave de fal.ai en el servidor. El motor disponible es OpenAI.</p>}
     {ready === "unreachable" && <p role="alert" className="description">
@@ -82,4 +98,11 @@ export async function generateWithFal(model: FalModel, spec: GenerationSpec, ide
     throw new Error(data?.error || "Revisa el historial de fal.ai antes de repetir la solicitud.");
   }
   return data.image;
+}
+
+export async function openAIHeaders() {
+  const session = await supabase?.auth.getSession();
+  const token = session?.data.session?.access_token;
+  if (!token) throw new Error("Inicia sesión para generar imágenes.");
+  return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
 }

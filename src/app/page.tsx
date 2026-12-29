@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import LibraryGrid, { prepareCover, uploadCover, removeLibraryItem, type Library } from "./LibraryGrid";
 import { supabase } from "@/lib/supabase";
 
-import { EnginePicker, generateWithFal, useImageEngines } from "./ImageEngine";
+import { EnginePicker, generateWithFal, openAIHeaders, useImageEngines } from "./ImageEngine";
 import { imageModels, isFalModel } from "@/lib/imageModels";
 
 function engineFromPath(path: string) {
@@ -577,7 +577,7 @@ async function generateSheetImage() {
   setSheetImage("");
 
   try {
-    const image = await renderView(selectedIdentity, view, engines.sheet);
+    const image = await renderView(selectedIdentity, view, engines.sheet, engines.sheetQuality);
     if (profileVisit.current === visit) setSheetImage(image);
   } catch (error) {
     if (profileVisit.current !== visit) return;
@@ -762,10 +762,8 @@ async function approveSheetImage() {
 
         const response = await fetch("/api/generate-image", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ spec, referenceImages }),
+          headers: await openAIHeaders(),
+          body: JSON.stringify({ spec, referenceImages, quality: engines.sceneQuality }),
         });
 
         const data = await response.json();
@@ -1594,7 +1592,7 @@ async function deleteIdentity() {
 
       const profile: Profile = {
         images: uploadedPaths,
-        sheetBatch: { engine: engines.sheet, drafts: {}, rejected: [], revision: crypto.randomUUID() },
+        sheetBatch: { engine: engines.sheet, quality: engines.sheetQuality, drafts: {}, rejected: [], revision: crypto.randomUUID() },
       };
       const { error: updateError } = await supabase
         .from("identities")
@@ -2066,7 +2064,7 @@ const downloadIdentitySheet = async () => {
 
       <section hidden={section !== "escenas"} className="scene-combiner">
         <h2>Combinador de escenas</h2>
-        <EnginePicker paired={paired} value={engines.scene} ready={engines.ready} busy={isGeneratingImage}
+        <EnginePicker paired={paired} value={engines.scene} quality={engines.sceneQuality} onQuality={engines.setSceneQuality} ready={engines.ready} busy={isGeneratingImage}
           change={model => {
             engines.setScene(model);
             setImageError("");
@@ -2719,7 +2717,7 @@ const downloadIdentitySheet = async () => {
 
 <details className="studio-subsection">
   <summary style={{cursor:"pointer", paddingBlock:12}}>Generar una toma manualmente</summary>
-  <EnginePicker value={engines.sheet} ready={engines.ready} busy={sheetGenerating || !!sheetImage}
+  <EnginePicker value={engines.sheet} quality={engines.sheetQuality} onQuality={engines.setSheetQuality} ready={engines.ready} busy={sheetGenerating || !!sheetImage}
     change={model => { engines.setSheet(model); setSheetError(""); }} />
   <label htmlFor="sheet-view">Toma que deseas generar</label>
   <select
@@ -3010,7 +3008,7 @@ const downloadIdentitySheet = async () => {
               </div>
             </div>
 
-            <EnginePicker value={engines.sheet} ready={engines.ready} busy={saving} change={engines.setSheet} />
+            <EnginePicker value={engines.sheet} quality={engines.sheetQuality} onQuality={engines.setSheetQuality} ready={engines.ready} busy={saving} change={engines.setSheet} />
             <p className="description">Se usará saldo para el análisis con OpenAI y 8 tomas con {imageModels[engines.sheet]}.
               Al terminar cada revisión, las descartadas se regenerarán automáticamente con costo adicional.</p>
             <button type="button" onClick={createIdentity} disabled={saving || engines.ready === null}>

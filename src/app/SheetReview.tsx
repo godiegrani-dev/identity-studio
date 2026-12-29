@@ -125,7 +125,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         if (pause.current) break;
         if (current.visualSheet?.[v.id] || current.sheetBatch!.drafts[v.id]) continue;
         setStatus("Generando " + v.label.replace(/^\d+\. /, "").toLowerCase() + "…");
-        const image = await renderView({ ...identity, profile_json: current }, v, round.engine);
+        const image = await renderView({ ...identity, profile_json: current }, v, round.engine, round.quality);
         const blob = await (await fetch(image)).blob();
         if (blob.type !== "image/jpeg" || !blob.size || blob.size > 10*1024*1024)
           throw new Error("No se pudo guardar la toma en formato JPEG de hasta 10 MB.");
