@@ -1,0 +1,179 @@
+import "server-only";
+import { promptLimit, type ImageModel } from "@/lib/imageModels";
+import type { Profile } from "../sheet";
+
+type Selection = { name: string; description?: string | null };
+type Scene = {
+  kind: "scene";
+  name: string;
+  visualDna?: Profile["visualDna"];
+  wardrobe?: Selection;
+  pose?: Selection;
+  environment?: Selection;
+  hasLocation: boolean;
+};
+export type GenerationSpec = Scene | {
+  kind: "sheet";
+  viewId: string;
+  visualDna?: Profile["visualDna"];
+};
+
+const views = new Map([
+  ["face-front", "close-up frontal del rostro, mirada directa y expresión neutra"],
+  ["face-left-three-quarter", "primer plano del rostro en ángulo tres cuartos hacia la izquierda"],
+  ["face-right-three-quarter", "primer plano del rostro en ángulo tres cuartos hacia la derecha"],
+  ["face-left-profile", "perfil izquierdo del rostro, nariz y mandíbula claramente visibles"],
+  ["face-right-profile", "perfil derecho del rostro, nariz y mandíbula claramente visibles"],
+  ["body-front", "vista frontal de cuerpo entero, postura neutral y brazos ligeramente separados"],
+  ["body-side", "vista lateral de cuerpo entero, postura natural y neutral"],
+  ["body-back", "vista posterior de cuerpo entero, postura neutral"],
+]);
+
+export function buildText(spec: GenerationSpec, engine: ImageModel) {
+  if (spec?.kind === "scene" && typeof spec.name === "string") return sceneText(spec, engine);
+  if (spec?.kind !== "sheet") return "";
+  const direction = views.get(spec.viewId);
+  if (!direction) return "";
+  const view = { id: spec.viewId, prompt: direction };
+  const visualDna = spec.visualDna;
+    const traits = [
+      visualDna?.face && `Rostro: ${visualDna.face}`,
+      visualDna?.hairEyes && `Cabello y ojos: ${visualDna.hairEyes}`,
+      visualDna?.physique && `Constitución: ${visualDna.physique}`,
+      visualDna?.distinctiveFeatures &&
+        `Rasgos distintivos: ${visualDna.distinctiveFeatures}`,
+      visualDna?.identityLock &&
+        `Conservación de identidad: ${visualDna.identityLock}`,
+    ]
+      .filter((value): value is string => !!value);
+    const budget = Math.floor((promptLimit(engine) - 850) / Math.max(traits.length, 1));
+    const identityDescription = traits.map(value => value.length > budget
+      ? value.slice(0, budget - 1).trimEnd() + "…" : value).join("\n");
+
+    const prompt = [
+      "Create one photorealistic character identity reference photograph.",
+      "Use the supplied original reference photos as the primary visual source.",
+      "Preserve the same adult person's recognizable facial features, hair, eye color, skin tone and visible body proportions.",
+      "Do not invent a different person or combine multiple identities.",
+      "Neutral studio lighting, plain light gray background, realistic anatomy, no text, no collage, no watermark.",
+      `Requested view: ${view.prompt}.`,
+      identityDescription
+        ? `Additional visual identity description:\n${identityDescription}`
+        : "",
+      view.id.startsWith("body-")
+        ? "Full body visible from head to feet, wearing simple opaque fitted neutral clothing."
+        : "Head and face clearly visible, shoulders included, no extreme perspective.",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    return prompt;
+}
+
+function sceneText({name, visualDna, wardrobe, pose, environment, hasLocation}: Scene, engine: ImageModel) {
+  const limit = promptLimit(engine);
+  const locationDirection = !environment ? "" :
+    engine === "openai" && hasLocation
+      ? "The last image defines the setting and light only. Use the earlier images for identity only. "
+      : "Use the selected location. Ignore backgrounds in identity and pose references. ";
+
+  function compactPrompt() {
+    const intro = locationDirection + "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.";
+    const details = [visualDna?.identityLock, visualDna?.face, visualDna?.hairEyes,
+      visualDna?.physique, visualDna?.distinctiveFeatures].filter(Boolean).join(" ");
+    const parts = [
+      pose && (engine === "kling"
+        ? `Required pose (posture, action and expression only): ${pose.description?.trim() || pose.name}`
+        : `Required pose: ${pose.name}. ${pose.description || ""}`),
+      wardrobe && `Wardrobe: ${wardrobe.name}. ${wardrobe.description || ""}`,
+      environment && `Location: ${environment.name}. ${environment.description || ""}`,
+      details && `Identity: ${details}`,
+    ].filter((part): part is string => !!part);
+
+    // Share space among long descriptions without dropping any selected category.
+    let remaining = limit - intro.length - parts.length;
+    const sizes = parts.map(part => part.length);
+    const order = sizes.map((_, i) => i).sort((a, b) => sizes[a] - sizes[b]);
+    order.forEach((index, i) => {
+      sizes[index] = Math.min(sizes[index], Math.floor(remaining / (parts.length - i)));
+      remaining -= sizes[index];
+    });
+    return [intro, ...parts.map((part, i) => {
+      if (part.length <= sizes[i]) return part;
+      return part.slice(0, sizes[i] - 1).replace(/\s+\S*$/, "").trimEnd() + "…";
+    })].join("\n");
+  }
+
+  if (engine !== "openai") return compactPrompt();
+
+  const sections = [
+    "MASTER IDENTITY LOCK — HIGH-FIDELITY SCENE GENERATION",
+    "",
+    "1. ABSOLUTE IDENTITY PRIORITY",
+    `Subject identity: ${name}.`,
+    "Preserve the established identity consistently across the entire image.",
+    "Do not redesign, beautify, reinterpret, or replace the subject's facial or bodily characteristics.",
+    "Maintain natural facial geometry, eye shape and spacing, nose structure, lip shape, jawline, hairline, distinctive marks, and natural asymmetry wherever visible in the references.",
+    "Maintain established body proportions and natural anatomy. Clothing, pose, perspective, lighting, and environment must adapt to the subject rather than redefine the subject.",
+    visualDna?.face
+      ? `FACE IDENTITY: ${visualDna.face}`
+      : "",
+    visualDna?.hairEyes
+      ? `HAIR AND EYES: ${visualDna.hairEyes}`
+      : "",
+    visualDna?.physique
+      ? `BODY PROPORTIONS: ${visualDna.physique}`
+      : "",
+    visualDna?.distinctiveFeatures
+      ? `DISTINCTIVE FEATURES: ${visualDna.distinctiveFeatures}`
+      : "",
+
+visualDna?.identityLock
+  ? `ADDITIONAL IDENTITY CONSTRAINTS: ${visualDna.identityLock}`
+  : "",
+"",
+"1A. ANATOMICAL CONSISTENCY LOCK — HIGH-FIDELITY BODY GEOMETRY",
+"Preserve the established anatomical proportions of the subject across every pose, camera angle, wardrobe, and environment.",
+"TORSO AND SKELETAL PROPORTIONS: Maintain shoulder width, clavicle structure, ribcage proportions, torso length, natural waist position, pelvic structure, and the established waist-to-hip relationship.",
+"LOWER BODY ANATOMY: Preserve the established thigh proportions, inner-thigh spacing, outer-thigh contour, knee width and placement, patella structure, calf circumference, calf projection, ankle proportions, and leg-length ratios.",
+"LEG SILHOUETTE: Maintain the subject's established natural leg shape and proportions. Do not artificially increase thigh volume, quadriceps definition, calf size, or gluteal projection.",
+"JOINT AND MOVEMENT CONSISTENCY: Preserve anatomically plausible shoulder, elbow, wrist, hip, knee, and ankle articulation. Adapt joint positions naturally to the requested pose without changing the underlying anatomical proportions.",
+"POSE-DEPENDENT DEFORMATION: Allow realistic muscle, skin, and soft-tissue deformation caused by sitting, bending, walking, crossing the legs, or rotating the torso. Do not interpret temporary pose deformation as a permanent change in body structure.",
+"CAMERA AND PERSPECTIVE IMMUNITY: Do not artificially lengthen, shorten, widen, compress, or inflate body parts because of camera angle, lens perspective, framing, or foreshortening.",
+"WARDROBE ANATOMY IMMUNITY: Garments, seams, tight fabrics, skirts, footwear, and accessories must conform to the established body underneath. Clothing must never redefine the subject's anatomy.",
+"FOOTWEAR CONSISTENCY: High heels may naturally change foot angle and posture, but must not artificially increase calf volume, alter leg length, or redefine ankle anatomy.",
+"Maintain natural anatomical asymmetry, realistic body proportions, and consistent physical structure. Identity anatomy takes priority over idealized fashion proportions.",
+"",
+"2. WARDROBE AND FOOTWEAR",
+    wardrobe
+      ? `Apply the saved outfit "${wardrobe.name}". ${wardrobe.description || "Use the saved wardrobe as the clothing reference."}`
+      : "Choose wardrobe and footwear appropriate to the requested scene.",
+    "Preserve the described garments, colors, materials, construction, layering, footwear, and visible accessories. Clothing must conform naturally to the subject's anatomy.",
+    "",
+    "3. POSE, EXPRESSION AND ACTION",
+    pose
+      ? `Reproduce the saved pose "${pose.name}". ${pose.description || "Use the saved pose as the reference."}`
+      : "Use a natural, physically plausible editorial pose and appropriate expression.",
+    "Respect the described body orientation, head direction, gaze, shoulder alignment, arm and hand positions, weight distribution, leg placement, and visible action. Avoid replacing the requested pose with a generic frontal standing pose.",
+    "",
+    "4. ENVIRONMENT AND LIGHTING",
+    environment
+      ? `Recreate the saved environment "${environment.name}". ${environment.description || "Use the saved environment as the scene reference."}`
+      : "Choose a coherent environment appropriate to the scene.",
+    "Preserve the described architecture, decor, materials, color palette, lighting direction, shadow behavior, depth, and atmosphere. Ensure that the subject is naturally integrated into the scene.",
+    "",
+    "5. PHYSICAL AND PHOTOGRAPHIC COHERENCE",
+    "Professional photorealistic fashion editorial photography.",
+    "Anatomically coherent body, realistic hands and feet, physically plausible balance and joint articulation, natural skin texture, realistic fabric folds, consistent perspective, and physically coherent lighting and shadows.",
+    "Use realistic photographic depth, detailed textures, natural color reproduction, and a coherent camera perspective.",
+    "Avoid artificial skin, plastic textures, distorted anatomy, duplicated limbs, inconsistent shadows, and unwanted changes to identity.",
+    "",
+    "6. FINAL PRIORITY RULE",
+    "Identity fidelity takes priority over styling and scene interpretation. The selected wardrobe, pose, and environment must work together without changing the established identity.",
+    "Generate one coherent image that combines all selected components."
+  ];
+
+  const full = locationDirection + sections.filter(Boolean).join("\n");
+  return full.length <= limit ? full : compactPrompt();
+}
+

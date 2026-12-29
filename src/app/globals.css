@@ -367,35 +367,10 @@ footer {
   cursor: pointer;
 }
 
-.master-prompt-section {
+.studio-subsection {
   margin-top: 28px;
   padding-top: 22px;
   border-top: 1px solid var(--border);
-}
-
-.master-prompt-result {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  margin-top: 16px;
-}
-
-.master-prompt-result textarea {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  min-height: 320px;
-  box-sizing: border-box;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: #fffdf9;
-  color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 13px;
-  line-height: 1.6;
-  resize: vertical;
 }
 
 /* Biblioteca de vestuarios */
@@ -568,14 +543,6 @@ footer {
   cursor: pointer;
 }
 
-.scene-combiner .master-prompt-result {
-  margin-top: 24px;
-}
-
-.scene-combiner .master-prompt-result textarea {
-  min-height: 340px;
-}
-
 @media (max-width: 640px) {
   .scene-combiner {
     padding: 18px;
@@ -712,7 +679,6 @@ footer {
 .studio-gallery select { max-width: 420px; }
 .studio-gallery button { min-height: 0; margin: 0; }
 .studio-gallery .description { margin: 6px 0; }
-.studio-gallery summary { cursor: pointer; font-size: 14px; }
 .studio-app .gallery-link {
   display: block; text-align: center; background: #eae7db; border-radius: 10px;
   margin: 18px 0; padding: 14px; overflow-wrap: anywhere;

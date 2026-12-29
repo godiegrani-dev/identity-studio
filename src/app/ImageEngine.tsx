@@ -1,3 +1,4 @@
+import type { GenerationSpec } from "./api/generationText";
 import { useEffect, useState } from "react";
 import { imageModels, referenceLimit, type ImageModel, type FalModel } from "@/lib/imageModels";
 import { supabase } from "@/lib/supabase";
@@ -58,7 +59,7 @@ export function EnginePicker({ value, change, busy, ready }: {
   </div>;
 }
 
-export async function generateWithFal(model: FalModel, prompt: string, identityId: string,
+export async function generateWithFal(model: FalModel, spec: GenerationSpec, identityId: string,
   paths: string[], environmentId?: string,
   kling?: { resolution: "1K" | "2K" }): Promise<string> {
   const session = await supabase?.auth.getSession();
@@ -67,7 +68,7 @@ export async function generateWithFal(model: FalModel, prompt: string, identityI
   const response = await fetch("/api/fal-image", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ model, prompt, identityId, environmentId, ...kling,
+    body: JSON.stringify({ model, spec, identityId, environmentId, ...kling,
       paths: paths.slice(0, referenceLimit(model, !!environmentId)) }),
   });
   if (response.ok && response.headers.get("content-type") === "image/jpeg") {

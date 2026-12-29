@@ -10,7 +10,7 @@ import LibraryGrid, { prepareCover, uploadCover, removeLibraryItem, type Library
 import { supabase } from "@/lib/supabase";
 
 import { EnginePicker, generateWithFal, useImageEngines } from "./ImageEngine";
-import { imageModels, isFalModel, promptLimit } from "@/lib/imageModels";
+import { imageModels, isFalModel } from "@/lib/imageModels";
 
 function engineFromPath(path: string) {
   const prefix = path.split("/").pop()?.split("_")[0];
@@ -52,7 +52,7 @@ function sceneReferencePaths(identity: Identity, views: { id: string }[]) {
 const destinations = [
   { key: "identidades", title: "Identidades", hint: "Perfiles, referencias y fichas visuales" },
   { key: "escenas", title: "Crear escena", hint: "Combina una identidad, vestuario, pose y ambiente" },
-  { key: "galeria", title: "Galería", hint: "Imágenes y prompts por identidad" },
+  { key: "galeria", title: "Galería", hint: "Imágenes guardadas por identidad" },
   { key: "vestuarios", title: "Vestuarios", hint: "conjunto", icon: "M9 6a3 3 0 1 1 3 3v2L2 18v1h20v-1l-10-7" },
   { key: "poses", title: "Poses", hint: "pose", icon: "M14 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0M4 6l8 3 8-3M12 9l-1 6-5 6m5-6 6 2 1 5" },
   { key: "ambientes", title: "Ambientes", hint: "ambiente", icon: "M2 20l7-10 4 6 3-4 6 8H2ZM19 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0" },
@@ -132,7 +132,6 @@ export default function Home() {
   const [batchRunning, setBatchRunning] = useState(false);
   const creating = useRef(false);
   const sheetBusy = useRef<number | null>(null);
-  const limit = promptLimit(engines.scene);
   const [userId, setUserId] = useState("");
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [wardrobes, setWardrobes] = useState<LibraryItem[]>([]);  
@@ -164,10 +163,6 @@ export default function Home() {
   const [section, setSection] = useState<Section>("inicio");
   const [galleryId, setGalleryId] = useState("");
   const galleryIdentity = identities.find((item) => item.id === galleryId);
-  const [expandedGeneration, setExpandedGeneration] = useState<{
-  image: string;
-  prompt: string;
-  } | null>(null);
   const [generatedImage, setGeneratedImage] = useState("");
   const [generationHistory, setGenerationHistory] = useState<
   {
@@ -175,7 +170,6 @@ export default function Home() {
     identityId: string;
     engine: string;
     image: string;
-    prompt: string;
     createdAt: string;
   }[]
   >([]);
@@ -491,124 +485,6 @@ async function analyzeEnvironment() {
 }
 
 
-function buildScenePrompt(identity: Identity) {
-  const wardrobe = wardrobes.find(
-    (item) => item.id === selectedWardrobeId
-  );
-
-  const pose = selectedPose;
-
-  const environment = environments.find(
-    (item) => item.id === selectedEnvironmentId
-  );
-
-  const visualDna = identity.profile_json?.visualDna;
-
-  const locationDirection = !environment ? "" :
-    engines.scene === "openai" && locationGuide?.url
-      ? "The last image defines the setting and light only. Use the earlier images for identity only. "
-      : "Use the selected location. Ignore backgrounds in identity and pose references. ";
-
-  function compactPrompt() {
-    const intro = locationDirection + "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.";
-    const details = [visualDna?.identityLock, visualDna?.face, visualDna?.hairEyes,
-      visualDna?.physique, visualDna?.distinctiveFeatures].filter(Boolean).join(" ");
-    const parts = [
-      pose && (engines.scene === "kling"
-        ? `Required pose (posture, action and expression only): ${pose.description?.trim() || pose.name}`
-        : `Required pose: ${pose.name}. ${pose.description || ""}`),
-      wardrobe && `Wardrobe: ${wardrobe.name}. ${wardrobe.description || ""}`,
-      environment && `Location: ${environment.name}. ${environment.description || ""}`,
-      details && `Identity: ${details}`,
-    ].filter((part): part is string => !!part);
-
-    // Share space among long descriptions without dropping any selected category.
-    let remaining = limit - intro.length - parts.length;
-    const sizes = parts.map(part => part.length);
-    const order = sizes.map((_, i) => i).sort((a, b) => sizes[a] - sizes[b]);
-    order.forEach((index, i) => {
-      sizes[index] = Math.min(sizes[index], Math.floor(remaining / (parts.length - i)));
-      remaining -= sizes[index];
-    });
-    return [intro, ...parts.map((part, i) => {
-      if (part.length <= sizes[i]) return part;
-      return part.slice(0, sizes[i] - 1).replace(/\s+\S*$/, "").trimEnd() + "…";
-    })].join("\n");
-  }
-
-  if (engines.scene !== "openai") return compactPrompt();
-
-  const sections = [
-    "MASTER IDENTITY LOCK — HIGH-FIDELITY SCENE GENERATION",
-    "",
-    "1. ABSOLUTE IDENTITY PRIORITY",
-    `Subject identity: ${identity.name}.`,
-    "Preserve the established identity consistently across the entire image.",
-    "Do not redesign, beautify, reinterpret, or replace the subject's facial or bodily characteristics.",
-    "Maintain natural facial geometry, eye shape and spacing, nose structure, lip shape, jawline, hairline, distinctive marks, and natural asymmetry wherever visible in the references.",
-    "Maintain established body proportions and natural anatomy. Clothing, pose, perspective, lighting, and environment must adapt to the subject rather than redefine the subject.",
-    visualDna?.face
-      ? `FACE IDENTITY: ${visualDna.face}`
-      : "",
-    visualDna?.hairEyes
-      ? `HAIR AND EYES: ${visualDna.hairEyes}`
-      : "",
-    visualDna?.physique
-      ? `BODY PROPORTIONS: ${visualDna.physique}`
-      : "",
-    visualDna?.distinctiveFeatures
-      ? `DISTINCTIVE FEATURES: ${visualDna.distinctiveFeatures}`
-      : "",
-
-visualDna?.identityLock
-  ? `ADDITIONAL IDENTITY CONSTRAINTS: ${visualDna.identityLock}`
-  : "",
-"",
-"1A. ANATOMICAL CONSISTENCY LOCK — HIGH-FIDELITY BODY GEOMETRY",
-"Preserve the established anatomical proportions of the subject across every pose, camera angle, wardrobe, and environment.",
-"TORSO AND SKELETAL PROPORTIONS: Maintain shoulder width, clavicle structure, ribcage proportions, torso length, natural waist position, pelvic structure, and the established waist-to-hip relationship.",
-"LOWER BODY ANATOMY: Preserve the established thigh proportions, inner-thigh spacing, outer-thigh contour, knee width and placement, patella structure, calf circumference, calf projection, ankle proportions, and leg-length ratios.",
-"LEG SILHOUETTE: Maintain the subject's established natural leg shape and proportions. Do not artificially increase thigh volume, quadriceps definition, calf size, or gluteal projection.",
-"JOINT AND MOVEMENT CONSISTENCY: Preserve anatomically plausible shoulder, elbow, wrist, hip, knee, and ankle articulation. Adapt joint positions naturally to the requested pose without changing the underlying anatomical proportions.",
-"POSE-DEPENDENT DEFORMATION: Allow realistic muscle, skin, and soft-tissue deformation caused by sitting, bending, walking, crossing the legs, or rotating the torso. Do not interpret temporary pose deformation as a permanent change in body structure.",
-"CAMERA AND PERSPECTIVE IMMUNITY: Do not artificially lengthen, shorten, widen, compress, or inflate body parts because of camera angle, lens perspective, framing, or foreshortening.",
-"WARDROBE ANATOMY IMMUNITY: Garments, seams, tight fabrics, skirts, footwear, and accessories must conform to the established body underneath. Clothing must never redefine the subject's anatomy.",
-"FOOTWEAR CONSISTENCY: High heels may naturally change foot angle and posture, but must not artificially increase calf volume, alter leg length, or redefine ankle anatomy.",
-"Maintain natural anatomical asymmetry, realistic body proportions, and consistent physical structure. Identity anatomy takes priority over idealized fashion proportions.",
-"",
-"2. WARDROBE AND FOOTWEAR",
-    wardrobe
-      ? `Apply the saved outfit "${wardrobe.name}". ${wardrobe.description || "Use the saved wardrobe as the clothing reference."}`
-      : "Choose wardrobe and footwear appropriate to the requested scene.",
-    "Preserve the described garments, colors, materials, construction, layering, footwear, and visible accessories. Clothing must conform naturally to the subject's anatomy.",
-    "",
-    "3. POSE, EXPRESSION AND ACTION",
-    pose
-      ? `Reproduce the saved pose "${pose.name}". ${pose.description || "Use the saved pose as the reference."}`
-      : "Use a natural, physically plausible editorial pose and appropriate expression.",
-    "Respect the described body orientation, head direction, gaze, shoulder alignment, arm and hand positions, weight distribution, leg placement, and visible action. Avoid replacing the requested pose with a generic frontal standing pose.",
-    "",
-    "4. ENVIRONMENT AND LIGHTING",
-    environment
-      ? `Recreate the saved environment "${environment.name}". ${environment.description || "Use the saved environment as the scene reference."}`
-      : "Choose a coherent environment appropriate to the scene.",
-    "Preserve the described architecture, decor, materials, color palette, lighting direction, shadow behavior, depth, and atmosphere. Ensure that the subject is naturally integrated into the scene.",
-    "",
-    "5. PHYSICAL AND PHOTOGRAPHIC COHERENCE",
-    "Professional photorealistic fashion editorial photography.",
-    "Anatomically coherent body, realistic hands and feet, physically plausible balance and joint articulation, natural skin texture, realistic fabric folds, consistent perspective, and physically coherent lighting and shadows.",
-    "Use realistic photographic depth, detailed textures, natural color reproduction, and a coherent camera perspective.",
-    "Avoid artificial skin, plastic textures, distorted anatomy, duplicated limbs, inconsistent shadows, and unwanted changes to identity.",
-    "",
-    "6. FINAL PRIORITY RULE",
-    "Identity fidelity takes priority over styling and scene interpretation. The selected wardrobe, pose, and environment must work together without changing the established identity.",
-    "Generate one coherent image that combines all selected components."
-  ];
-
-  const full = locationDirection + sections.filter(Boolean).join("\n");
-  return full.length <= limit ? full : compactPrompt();
-}
-
 async function analyzeIdentity() {
   const client = supabase;
   const paths = selectedIdentity?.profile_json?.images?.slice(0, 3) ?? [];
@@ -804,7 +680,15 @@ async function approveSheetImage() {
       return;
     }
 
-    const combinedPrompt = buildScenePrompt(identity);
+    const spec = {
+      kind: "scene" as const,
+      name: identity.name,
+      visualDna: identity.profile_json?.visualDna,
+      wardrobe: wardrobes.find(item => item.id === selectedWardrobeId),
+      pose: selectedPose,
+      environment: environments.find(item => item.id === selectedEnvironmentId),
+      hasLocation: !!locationGuide?.url,
+    };
     sceneBusy.current = true;
     setIsGeneratingImage(true);
     setImageError("");
@@ -821,7 +705,7 @@ async function approveSheetImage() {
           // When a location occupies image 1, all subject photos belong to the element.
           ordered.splice(locationGuide?.url ? 0 : 1, 0, front);
         }
-        image = await generateWithFal(engines.scene, combinedPrompt, identity.id, ordered,
+        image = await generateWithFal(engines.scene, spec, identity.id, ordered,
           locationGuide?.url ? selectedEnvironmentId : undefined,
           engines.scene === "kling" ? { resolution: klingResolution } : undefined);
       } else {
@@ -842,7 +726,7 @@ async function approveSheetImage() {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ prompt: combinedPrompt, referenceImages }),
+          body: JSON.stringify({ spec, referenceImages }),
         });
 
         const data = await response.json();
@@ -893,21 +777,18 @@ try {
 
   if (uploadError) throw uploadError;
 
-  const { data: saved, error: insertError } = await supabase
-    .from("generations")
-    .insert({
-      owner_id: userId,
-      identity_id: identity.id,
-      image_path: path,
-      prompt: combinedPrompt,
-    })
-    .select("id, prompt, created_at")
-    .single();
-
-  if (insertError) {
-    await supabase.storage.from("identity-references").remove([path]);
-    throw insertError;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("Inicia sesión para guardar la imagen.");
+  const record = await fetch("/api/save-generation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+    body: JSON.stringify({ identityId: identity.id, path, engine: engines.scene, spec }),
+  });
+  if (!record.ok) {
+    if (record.status === 400) await supabase.storage.from("identity-references").remove([path]);
+    throw new Error("No se pudo confirmar el registro de la imagen en tu galería.");
   }
+  const saved = await record.json();
 
   const { data: signedImage, error: signedError } = await supabase.storage
     .from("identity-references")
@@ -925,7 +806,6 @@ try {
       identityId: identity.id,
       engine: imageModels[engines.scene],
       image: signedImage.signedUrl,
-      prompt: saved.prompt,
       createdAt: saved.created_at,
     },
     ...current,
@@ -1146,7 +1026,7 @@ async function loadGenerationHistory(identityId: string, active: () => boolean) 
   try {
     const { data: rows, error } = await supabase
       .from("generations")
-      .select("id, image_path, prompt, created_at")
+      .select("id, image_path, created_at")
       .eq("owner_id", userId)
       .eq("identity_id", identityId)
       .order("created_at", { ascending: false });
@@ -1167,7 +1047,6 @@ async function loadGenerationHistory(identityId: string, active: () => boolean) 
           identityId,
           engine: engineFromPath(item.image_path),
           image: data.signedUrl,
-          prompt: item.prompt,
           createdAt: item.created_at,
         };
       })
@@ -1183,7 +1062,6 @@ async function loadGenerationHistory(identityId: string, active: () => boolean) 
           identityId: string;
           engine: string;
           image: string;
-          prompt: string;
           createdAt: string;
         } => item !== null
       )
@@ -1201,7 +1079,6 @@ async function loadGenerationHistory(identityId: string, active: () => boolean) 
 async function downloadGeneration(item: {
   id: string;
   image: string;
-  prompt: string;
   createdAt: string;
 }) {
   try {
@@ -1231,7 +1108,6 @@ async function downloadGeneration(item: {
 async function deleteGeneration(item: {
   id: string;
   image: string;
-  prompt: string;
   createdAt: string;
 }) {
   if (!supabase || !userId || !galleryIdentity) {
@@ -2285,7 +2161,7 @@ const downloadIdentitySheet = async () => {
               }} 
             />
 
-<div className="master-prompt-section">
+<div className="studio-subsection">
   <h3>Historial de imágenes generadas</h3>
   <p className="description">
     Imágenes guardadas en tu biblioteca privada, disponibles después de recargar.
@@ -2485,19 +2361,7 @@ const downloadIdentitySheet = async () => {
   Descargar
 </button>
 
-    <details>
 
-      <summary>Ver prompt</summary>
-      <p
-        style={{
-          whiteSpace: "pre-wrap",
-          overflowWrap: "anywhere",
-          fontSize: "12px",
-        }}
-      >
-        {item.prompt}
-      </p>
-    </details>
   </div>
 ))}
 
@@ -2645,15 +2509,6 @@ const downloadIdentitySheet = async () => {
   placeholder="Pecas, lunares, accesorios habituales y otros detalles..."
 />
 
-<label htmlFor="dna-lock">Bloqueo de identidad</label>
-<textarea
-  id="dna-lock"
-  rows={4}
-  value={editIdentityLock}
-  onChange={(event) => setEditIdentityLock(event.target.value)}
-  placeholder="Conservar los rasgos faciales, el cabello y las características distintivas en todas las escenas..."
-/>
-
 <label htmlFor="extra-images">Añadir fotografías nuevas</label>
 <input
   id="extra-images"
@@ -2756,7 +2611,7 @@ const downloadIdentitySheet = async () => {
           )}
           
 
-<details className="master-prompt-section">
+<details className="studio-subsection">
   <summary style={{cursor:"pointer", paddingBlock:12}}>Generar una toma manualmente</summary>
   <EnginePicker value={engines.sheet} ready={engines.ready} busy={sheetGenerating || !!sheetImage}
     change={model => { engines.setSheet(model); setSheetError(""); }} />
@@ -2831,7 +2686,7 @@ const downloadIdentitySheet = async () => {
 
 </details>
 
-<div className="master-prompt-section">
+<div className="studio-subsection">
   <h3>Ficha visual guardada</h3>
   <p className="description">{Object.keys(selectedIdentity.profile_json?.visualSheet ?? {}).length} de 8 tomas aprobadas</p>
   {savedSheetImages.length === 0 ? (
@@ -2911,7 +2766,7 @@ const downloadIdentitySheet = async () => {
   )}
 </div>
 
-<div className="master-prompt-section">
+<div className="studio-subsection">
   <h3>Lámina general de identidad</h3>
   <p className="description">
     Reúne las ocho tomas aprobadas en una cuadrícula para consultar y descargar

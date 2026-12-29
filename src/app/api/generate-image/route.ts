@@ -1,3 +1,4 @@
+import { buildText } from "../generationText";
 
 import OpenAI, { toFile } from "openai";
 import { NextResponse } from "next/server";
@@ -19,8 +20,8 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const prompt =
-      typeof body.prompt === "string" ? body.prompt.trim() : "";
+    const prompt = buildText(body?.spec, "openai");
+    if (!prompt) return NextResponse.json({error: "Revisa los datos de la imagen."}, {status: 400});
 
     const referenceImages: unknown = body.referenceImages;
 
@@ -38,7 +39,7 @@ if (
 
     if (prompt.length > 12000) {
       return NextResponse.json(
-        { error: "El prompt no puede superar 12000 caracteres." },
+        { error: "La descripción no puede superar 12000 caracteres." },
         { status: 400 }
       );
     }
@@ -179,7 +180,7 @@ if (
     if (error instanceof OpenAI.APIError) {
       return NextResponse.json(
         {
-          error: error.message,
+          error: "No se pudo generar la imagen. Revisa la escena y las referencias.",
           code: error.code,
           requestId: error.requestID,
         },
@@ -193,4 +194,5 @@ if (
     );
   }
 }
+
 

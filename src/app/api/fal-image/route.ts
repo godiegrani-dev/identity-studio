@@ -1,3 +1,4 @@
+import { buildText } from "../generationText";
 import { falFailure } from "@/lib/falFailure";
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
@@ -71,9 +72,9 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => null);
     const { model, paths, identityId, environmentId } = body ?? {};
-    const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
+    const prompt = isFalModel(model) ? buildText(body.spec, model) : "";
     if (!isFalModel(model) || prompt.length < 3 || prompt.length > promptLimit(model))
-      return fail("Revisa el motor y la longitud del prompt.", 400);
+      return fail("Revisa el motor y la descripción de la escena.", 400);
 
     const validId = (value: unknown) => typeof value === "string" && /^[a-f0-9-]{36}$/i.test(value);
     if (!validId(identityId) || !Array.isArray(paths) || !paths.length ||
