@@ -1,3 +1,4 @@
+import { generateLibraryPreview } from "../generateLibraryPreview";
 import { openAIProblem } from "@/lib/editorial";
 import { portraitOrder } from "@/lib/pairScene";
 import { createClient } from "@supabase/supabase-js";
@@ -35,6 +36,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Tu sesión caducó. Vuelve a iniciar sesión." }, { status: 401 });
 
     const body = await request.json();
+    // The access probe performs authentication only, never an OpenAI call.
+    if (body?.action === "check-library")
+      return NextResponse.json({ libraryReady: true }, {headers:{"Cache-Control":"private, no-store"}});
+    if (body?.action === "render-library") return generateLibraryPreview(body.item);
     const preview = process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development";
     const quality = resolveQuality(preview, body?.quality, body?.spec?.kind, user.app_metadata?.premium_until);
     const prompt = buildText(body?.spec, "openai");

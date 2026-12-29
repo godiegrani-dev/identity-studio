@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { openAIHeaders } from "./ImageEngine";
-import { readPreview, type Draft, type PreviewKind, type PreviewText } from "@/lib/libraryPreview";
+import { requestLibraryPreview, type Draft, type PreviewKind, type PreviewText } from "@/lib/libraryPreview";
 import "./preview.css";
 
 const examples = {
@@ -38,12 +38,9 @@ export default function LibraryPreview({kind, initial, close, approve}: {
         else setPartial(true);
         return;
       }
-      const response = await fetch("/api/library-preview", {
-        method:"POST", headers:{...await openAIHeaders(), Accept:"application/x-ndjson"},
-        cache:"no-store",
-        body:JSON.stringify({kind,...(draft ?? initial),change:change.trim()}),
-      });
-      setDraft(await readPreview(response));
+      setDraft(await requestLibraryPreview(await openAIHeaders(), {
+        kind,...(draft ?? initial),change:change.trim(),
+      }));
       setChange("");
     } catch (err) {
       setError(err instanceof TypeError && action === "preview"
@@ -75,7 +72,9 @@ export default function LibraryPreview({kind, initial, close, approve}: {
       {draft.description && <details><summary>Descripción</summary><p>{draft.description}</p></details>}
     </>}
     <div role="status">{busy}</div>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{error}
+      {error.includes("acceso") && <> <a href="/" target="_blank" rel="noopener noreferrer">Abrir el estudio en otra pestaña</a></>}
+    </p>}
     {partial && draft ? <p>Se guardó el texto. <a href={draft.image} download="vista-previa.jpg">Descarga la imagen</a> y usa «Adjuntar imagen» en la tarjeta.</p>
       : draft ? <form onSubmit={event => { event.preventDefault(); if (change.trim()) void run("preview"); }}>
         <label htmlFor="preview-change">¿Qué quieres modificar?</label>
