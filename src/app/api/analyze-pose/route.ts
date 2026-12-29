@@ -1,3 +1,4 @@
+import { openAIProblem } from "@/lib/editorial";
 
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
         "Prioriza la orientación del torso y la cabeza, distribución del peso, " +
         "posición de brazos, manos, piernas y pies, postura de la espalda, " +
         "dirección de la mirada, expresión facial visible y acción. " +
+        "Usa términos de movimiento y apoyo en el nombre y la descripción. Evita atribuir intenciones o atractivo. " +
         "Distingue entre observación visible e interpretación. No identifiques " +
         "a la persona ni deduzcas su personalidad, salud o estado psicológico.",
       input: [
@@ -98,6 +100,10 @@ export async function POST(request: Request) {
       },
     });
 
+    if (result.incomplete_details?.reason === "content_filter" ||
+        result.output.some(item => item.type === "message" && item.content.some(part => part.type === "refusal"))) {
+      return NextResponse.json({ error: "La IA rechazó el análisis. Prueba otra referencia o escribe la descripción manualmente." }, { status: 422 });
+    }
     if (!result.output_text) {
       return NextResponse.json(
         { error: "El análisis no devolvió una descripción." },
@@ -109,13 +115,10 @@ export async function POST(request: Request) {
       pose: JSON.parse(result.output_text),
     });
   } catch (error: unknown) {
-    console.error("Error analizando pose:", error);
-
     if (error instanceof OpenAI.APIError) {
-      return NextResponse.json(
-        { error: "La IA no pudo completar el análisis." },
-        { status: 502 }
-      );
+      const problem = openAIProblem(error.code, error.status, true);
+      console.warn("OpenAI", { status: error.status, requestId: error.requestID });
+      return NextResponse.json({ error: problem.error, requestId: error.requestID }, { status: problem.status });
     }
 
     return NextResponse.json(

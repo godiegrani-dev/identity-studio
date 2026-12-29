@@ -1,3 +1,4 @@
+import { openAIProblem } from "@/lib/editorial";
 import { portraitOrder } from "@/lib/pairScene";
 import { createClient } from "@supabase/supabase-js";
 import { resolveQuality } from "@/lib/openaiQuality";
@@ -208,21 +209,14 @@ if (
     });
 
   } catch (error: unknown) {
-    console.error("Error generando imagen:", error);
-
     if (error instanceof OpenAI.APIError) {
-      return NextResponse.json(
-        {
-          error: "No se pudo generar la imagen. Revisa la escena y las referencias.",
-          code: error.code,
-          requestId: error.requestID,
-        },
-        { status: 502 }
-      );
+      const problem = openAIProblem(error.code, error.status, false);
+      console.warn("OpenAI", { status: error.status, requestId: error.requestID });
+      return NextResponse.json({ error: problem.error, requestId: error.requestID }, { status: problem.status });
     }
 
     return NextResponse.json(
-      { error: "No se pudo generar la imagen. Revisa los logs de Vercel." },
+      { error: "No se pudo completar la generación. Comprueba tu conexión e inténtalo más tarde." },
       { status: 500 }
     );
   }

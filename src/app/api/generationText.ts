@@ -1,3 +1,4 @@
+import { editorialDirection } from "@/lib/editorial";
 import { portraitOrder, sharedInteraction } from "@/lib/pairScene";
 import "server-only";
 import { promptLimit, type ImageModel } from "@/lib/imageModels";
@@ -84,13 +85,14 @@ export function buildText(spec: GenerationSpec, engine: ImageModel) {
 
 function sceneText({name, visualDna, wardrobe, pose, environment, hasLocation}: Scene, engine: ImageModel) {
   const limit = promptLimit(engine);
+  const editorial = editorialDirection(wardrobe);
   const locationDirection = !environment ? "" :
     engine === "openai" && hasLocation
       ? "The last image defines the setting and light only. Use the earlier images for identity only. "
       : "Use the selected location. Ignore backgrounds in identity and pose references. ";
 
   function compactPrompt() {
-    const intro = locationDirection + "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.";
+    const intro = locationDirection + (editorial ? editorial + " Keep the selected pose natural and non-sexual. " : "") + "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.";
     const details = [visualDna?.identityLock, visualDna?.face, visualDna?.hairEyes,
       visualDna?.physique, visualDna?.distinctiveFeatures].filter(Boolean).join(" ");
     const parts = [
@@ -116,7 +118,7 @@ function sceneText({name, visualDna, wardrobe, pose, environment, hasLocation}: 
     })].join("\n");
   }
 
-  if (engine !== "openai") return compactPrompt();
+  if (engine !== "openai" || editorial) return compactPrompt();
 
   const sections = [
     "MASTER IDENTITY LOCK — HIGH-FIDELITY SCENE GENERATION",
@@ -226,6 +228,7 @@ function pairText(scene: Scene, engine: ImageModel) {
   return [
     kling ? "Full-body photo of two adults, shoes visible. Match each face and hair to its own element. Never blend or swap features. Ignore reference outfits, poses and backgrounds." :
     "One full-body photograph of exactly two adults. Image 1 and Image 2 show DIFFERENT people. Match both faces equally, keeping the original facial structure, hair color, age and build of each. Never average or swap faces. Ignore reference outfits, poses and backgrounds. Both faces clearly visible, shoes in frame, no collage.",
+    editorialDirection(scene.wardrobe, pair.second.wardrobe),
     person(scene, 1, pair.firstSide, refs.first),
     person(pair.second, 2, pair.firstSide === "left" ? "right" : "left", refs.second),
     "Shared pose for both people, keeping assigned sides: " + sharedInteraction(pair.interaction),

@@ -54,7 +54,7 @@ export async function falFailure(response: Response, model: FalModel, guides: Gu
   if (/public figure|celebrity|celebrities|famous person|public person/.test(info))
     return report("likeness", "fal.ai indicó una restricción relacionada con figuras públicas. Revisa la identidad y las referencias.", 422);
   if (/content (policy|checker|filter|moderation|violation|blocked)|moderation (blocked|error)|nsfw|safety (violation|filter|checker|policy)|sensitive content|inappropriate content|prohibited content|flagged by a content checker|unsafe content/.test(info))
-    return report("content", "El filtro de contenido rechazó la solicitud. Revisa la descripción y las imágenes de referencia.", 422);
+    return report("content", "El filtro de contenido rechazó la solicitud. Prueba una pose de pie con los brazos relajados o un vestuario con mayor cobertura.", 422);
   if (status === 403) return report("access", "fal.ai denegó el acceso. Revisa la clave, el equipo y los permisos del modelo.", 403);
   if (status === 402) return report("billing", "fal.ai rechazó la solicitud por facturación. Verifica el equipo y sus límites antes de recargar.", 402);
   if (status === 400 || status === 422) {

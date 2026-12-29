@@ -1,3 +1,4 @@
+import { openAIProblem } from "@/lib/editorial";
 
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
@@ -65,7 +66,9 @@ export async function POST(request: Request) {
         "como la descripción en tono neutro de catálogo de moda. Conserva la " +
         "categoría real y el diseño visible. Si no puedes distinguir entre " +
         "lencería y traje de baño, describe las piezas sin atribuirles un uso. " +
-        "Empieza por las piezas y colores principales. Detalla el corte, los " +
+        "Resume las piezas, colores principales y corte en la primera frase. " +
+        "Usa el nombre habitual de la prenda en el título cuando sea identificable. " +
+        "Distingue la tela base de los adornos y detalla los " +
         "tirantes, las costuras, los ribetes, el encaje, los estampados y los " +
         "cierres que se vean. Describe la cobertura y la transparencia como " +
         "propiedades de la prenda, solo cuando sean evidentes. No inventes " +
@@ -104,6 +107,10 @@ export async function POST(request: Request) {
       },
     });
 
+    if (result.incomplete_details?.reason === "content_filter" ||
+        result.output.some(item => item.type === "message" && item.content.some(part => part.type === "refusal"))) {
+      return NextResponse.json({ error: "La IA rechazó el análisis. Prueba otra referencia o escribe la descripción manualmente." }, { status: 422 });
+    }
     if (!result.output_text) {
       return NextResponse.json(
         { error: "El análisis no devolvió una descripción." },
@@ -115,13 +122,10 @@ export async function POST(request: Request) {
       wardrobe: JSON.parse(result.output_text),
     });
   } catch (error: unknown) {
-    console.error("Error analizando vestuario:", error);
-
     if (error instanceof OpenAI.APIError) {
-      return NextResponse.json(
-        { error: "La IA no pudo completar el análisis." },
-        { status: 502 }
-      );
+      const problem = openAIProblem(error.code, error.status, true);
+      console.warn("OpenAI", { status: error.status, requestId: error.requestID });
+      return NextResponse.json({ error: problem.error, requestId: error.requestID }, { status: problem.status });
     }
 
     return NextResponse.json(
