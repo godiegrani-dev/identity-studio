@@ -30,3 +30,11 @@ Explorar cómo restringir las capturas, especialmente en Básico. Evaluar por se
 - Probar anuncios de 5 a 15 segundos mientras se genera la imagen. Mostrar el resultado en cuanto esté listo, incluso si el anuncio falla o sigue activo.
 - Empezar con promociones propias de CtxrsArt. Evaluar patrocinadores y formatos voluntarios compatibles con las políticas de cada plataforma. Mantener las imágenes privadas y los prompts fuera del sistema publicitario.
 - Comparar ingreso efectivo por generación con los costos de generación, almacenamiento y transferencia. Evaluar paquetes de créditos extra antes de fijar las cuotas.
+
+### Comercial durante la generación de la lámina · 29 de diciembre de 2026
+
+Propuesta para el plan Básico. Mostrar un comercial de hasta 60 segundos mientras se generan las ocho tomas de la ficha visual. Antes de empezar y al intentar cerrar el anuncio, mostrar este aviso:
+
+> Si cierras el comercial antes de que termine, se detendrá la generación de la lámina.
+
+Si el usuario confirma el cierre, detener las tomas pendientes y conservar las ya guardadas. Antes de implementar, validar si se puede cancelar una toma en curso, qué costo tendría y si la red publicitaria permite este formato. Distinguir un cierre voluntario de una falla del anuncio.
