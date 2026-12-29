@@ -3,12 +3,23 @@ import { promptLimit, type ImageModel } from "@/lib/imageModels";
 import type { Profile } from "../sheet";
 
 type Selection = { name: string; description?: string | null };
-type Scene = {
-  kind: "scene";
+type Person = {
   name: string;
   visualDna?: Profile["visualDna"];
   wardrobe?: Selection;
   pose?: Selection;
+};
+type Scene = Person & {
+  kind: "scene";
+  pair?: {
+    firstId: string;
+    secondId: string;
+    firstCount: number;
+    secondCount: number;
+    firstSide: "left" | "right";
+    second: Person;
+    interaction: string;
+  };
   environment?: Selection;
   hasLocation: boolean;
 };
@@ -30,7 +41,7 @@ const views = new Map([
 ]);
 
 export function buildText(spec: GenerationSpec, engine: ImageModel) {
-  if (spec?.kind === "scene" && typeof spec.name === "string") return sceneText(spec, engine);
+  if (spec?.kind === "scene" && typeof spec.name === "string") return spec.pair ? pairText(spec, engine) : sceneText(spec, engine);
   if (spec?.kind !== "sheet") return "";
   const direction = views.get(spec.viewId);
   if (!direction) return "";
@@ -177,3 +188,43 @@ visualDna?.identityLock
   return full.length <= limit ? full : compactPrompt();
 }
 
+
+function pairText(scene: Scene, engine: ImageModel) {
+  const pair = scene.pair!;
+  const kling = engine === "kling";
+  const max = kling ? 4 : 5;
+  if ((!kling && engine !== "openai") || !pair.second ||
+      ![pair.firstId, pair.secondId].every(id => typeof id === "string" && /^[a-f0-9-]{36}$/i.test(id)) ||
+      pair.firstId.toLowerCase() === pair.secondId.toLowerCase() ||
+      ![pair.firstCount, pair.secondCount].every(n => Number.isInteger(n) && n >= 1 && n <= max) ||
+      !["left", "right"].includes(pair.firstSide)) return "";
+
+  function clip(text: string | undefined | null, size: number) {
+    const clean = (text || "").trim().replace(/@(Image|Element)/gi, "$1");
+    return clean.length <= size ? clean : clean.slice(0, size - 1) + "…";
+  }
+  function person(subject: Person, index: number, side: string, start: number, n: number) {
+    const ref = kling ? "@Element" + index : n === 1 ? "Image " + start : "Images " + start + "–" + (start+n-1);
+    const dna = subject.visualDna;
+    const traits = [dna?.face,dna?.hairEyes,dna?.physique,dna?.distinctiveFeatures,dna?.identityLock]
+      .map(t => clip(t, kling ? 60 : 380)).filter(Boolean).join(" ");
+    const describe = (item: Selection | undefined) => item && [item.name,item.description].filter(Boolean).join(". ");
+    return [
+      ref + " only, viewer's " + side + ". " + traits,
+      "Outfit: " + (clip(describe(subject.wardrobe), kling ? 240 : 1050) || "editorial styling"),
+      "Pose: " + (clip(describe(subject.pose), kling ? 165 : 850) || "natural posture"),
+    ].join("\n");
+  }
+  const last = pair.firstCount + pair.secondCount + 1;
+  const guide = scene.hasLocation
+    ? (kling ? "@Image" : "Image " + last) + " is the setting and light only. Ignore any people in it."
+    : kling ? "@Image is also the first subject, not a third person." : "";
+  return [
+    "One full-body fashion photograph of exactly two adults. Show both pairs of shoes. Keep faces, builds and outfits separate. Ignore reference poses and backgrounds. No collage.",
+    person(scene, 1, pair.firstSide, 1, pair.firstCount),
+    person(pair.second, 2, pair.firstSide === "left" ? "right" : "left", pair.firstCount+1, pair.secondCount),
+    "Interaction: " + clip(pair.interaction, 110),
+    "Shared setting: " + (clip(scene.environment && [scene.environment.name,scene.environment.description].join(". "), kling ? 225 : 1200) || "coherent editorial scene"),
+    guide,
+  ].filter(Boolean).join("\n");
+}

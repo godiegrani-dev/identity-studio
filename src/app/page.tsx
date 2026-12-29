@@ -49,6 +49,16 @@ function sceneReferencePaths(identity: Identity, views: { id: string }[]) {
   return [...originals.slice(0, 12 - approved.size), ...approved].slice(0, 12);
 }
 
+function pairReferences(identity: Identity, max: number) {
+  const approved = identity.profile_json.visualSheet ?? {};
+  const originals = identity.profile_json.images ?? [];
+  return Array.from(new Set([
+    approved["face-front"], originals[0], approved["body-front"],
+    approved["face-left-three-quarter"], approved["face-right-three-quarter"],
+    ...originals, ...Object.values(approved),
+  ].filter((path): path is string => !!path))).slice(0, max);
+}
+
 const destinations = [
   { key: "identidades", title: "Identidades", hint: "Perfiles, referencias y fichas visuales" },
   { key: "escenas", title: "Crear escena", hint: "Combina una identidad, vestuario, pose y ambiente" },
@@ -159,6 +169,13 @@ export default function Home() {
   const guidePath = engines.scene === "kling" && selectedPose && userId
     ? `${userId}/library/poses/${selectedPoseId}.jpg` : "";
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState("");
+  const [paired, setPaired] = useState(false);
+  const [partnerId, setPartnerId] = useState("");
+  const [partnerPose, setPartnerPose] = useState("");
+  const [partnerWardrobe, setPartnerWardrobe] = useState("");
+  const [firstSide, setFirstSide] = useState<"left" | "right">("left");
+  const [interaction, setInteraction] = useState("Posan juntas mirando a la cámara");
+  const supportsPair = engines.scene === "openai" || engines.scene === "kling";
   const [selectedIdentityId, setSelectedIdentityId] = useState("");
   const [section, setSection] = useState<Section>("inicio");
   const [galleryId, setGalleryId] = useState("");
@@ -674,7 +691,18 @@ async function approveSheetImage() {
       return;
     }
 
-    const paths = sceneReferencePaths(identity, sheetViews);
+    const partner = paired ? identities.find(item => item.id === partnerId) : undefined;
+    if (paired && (!supportsPair || !partner || partner.id === identity.id)) {
+      setImageError("Selecciona dos identidades distintas con OpenAI o Kling.");
+      return;
+    }
+    const max = engines.scene === "kling" ? 4 : 5;
+    const paths = partner ? pairReferences(identity, max) : sceneReferencePaths(identity, sheetViews);
+    const secondPaths = partner ? pairReferences(partner, max) : [];
+    if (partner && !secondPaths.length) {
+      setImageError("La segunda identidad no tiene referencias guardadas.");
+      return;
+    }
     if (!paths.length) {
       setImageError("La identidad seleccionada no tiene referencias guardadas.");
       return;
@@ -688,6 +716,15 @@ async function approveSheetImage() {
       pose: selectedPose,
       environment: environments.find(item => item.id === selectedEnvironmentId),
       hasLocation: !!locationGuide?.url,
+      pair: partner ? {
+        firstId: identity.id, secondId: partner.id, firstSide, interaction,
+        firstCount: paths.length, secondCount: secondPaths.length,
+        second: {
+          name: partner.name, visualDna: partner.profile_json.visualDna,
+          wardrobe: wardrobes.find(item => item.id === partnerWardrobe),
+          pose: poses.find(item => item.id === partnerPose),
+        },
+      } : undefined,
     };
     sceneBusy.current = true;
     setIsGeneratingImage(true);
@@ -700,17 +737,18 @@ async function approveSheetImage() {
       if (engines.scene !== "openai") {
         const front = identity.profile_json.visualSheet?.["face-front"];
         const ordered = [...paths];
-        if (front && engines.scene === "kling" && ordered.includes(front)) {
+        if (!partner && front && engines.scene === "kling" && ordered.includes(front)) {
           ordered.splice(ordered.indexOf(front), 1);
           // When a location occupies image 1, all subject photos belong to the element.
           ordered.splice(locationGuide?.url ? 0 : 1, 0, front);
         }
         image = await generateWithFal(engines.scene, spec, identity.id, ordered,
           locationGuide?.url ? selectedEnvironmentId : undefined,
-          engines.scene === "kling" ? { resolution: klingResolution } : undefined);
+          engines.scene === "kling" ? { resolution: klingResolution, secondPaths: partner ? secondPaths : undefined } : undefined);
       } else {
         const bucket = client.storage.from("identity-references");
-        const inputs = locationGuide?.url ? [...paths.slice(0, 11), environmentPath] : paths;
+        const people = [...paths, ...secondPaths];
+        const inputs = locationGuide?.url ? [...people.slice(0, 11), environmentPath] : people;
         const referenceImages = await Promise.all(
           inputs.map(async (path) => {
             const { data, error } = await bucket.createSignedUrl(path, 60 * 60);
@@ -811,7 +849,7 @@ try {
     ...current,
   ]);
 
-  setMessage("Imagen generada y guardada en el historial.");
+  setMessage(partner ? "Imagen guardada en las dos galerías." : "Imagen generada y guardada en el historial.");
 } catch (saveError) {
   setMessage(
     `La imagen se generó, pero no se pudo completar su guardado: ${
@@ -1116,7 +1154,7 @@ async function deleteGeneration(item: {
   }
 
   const confirmed = window.confirm(
-    "¿Quieres eliminar esta imagen de forma permanente? Esta acción no se puede deshacer."
+    "¿Eliminar la imagen de esta galería? Si está en otra galería, se conservará allí. Esta acción no se puede deshacer."
   );
 
   if (!confirmed) return;
@@ -1142,6 +1180,15 @@ async function deleteGeneration(item: {
 
     if (deleteError) throw deleteError;
 
+    const { data: other, error: checkError } = await supabase.from("generations")
+      .select("id").eq("owner_id", userId).eq("image_path", row.image_path)
+      .not("identity_id", "is", null).limit(1);
+    if (checkError || other?.length) {
+      setGenerationHistory(current => current.filter(generation => generation.id !== item.id));
+      setMessage(checkError ? "Se quitó de la galería. Se conservó el archivo porque no se pudo comprobar si está compartido."
+        : "Se quitó de esta galería y se conservó en la otra.");
+      return;
+    }
     const { error: storageError } = await supabase.storage
       .from("identity-references")
       .remove([row.image_path]);
@@ -2018,7 +2065,7 @@ const downloadIdentitySheet = async () => {
 
       <section hidden={section !== "escenas"} className="scene-combiner">
         <h2>Combinador de escenas</h2>
-        <EnginePicker value={engines.scene} ready={engines.ready} busy={isGeneratingImage}
+        <EnginePicker paired={paired} value={engines.scene} ready={engines.ready} busy={isGeneratingImage}
           change={model => {
             engines.setScene(model);
             setImageError("");
@@ -2034,6 +2081,7 @@ const downloadIdentitySheet = async () => {
             </select>
           </div>
         )}
+        {paired && <h3>Persona 1 · {firstSide === "left" ? "Izquierda" : "Derecha"}</h3>}
         <div className="scene-fields">
           <div className="scene-field">
             <label htmlFor="scene-identity">Identidad</label>
@@ -2049,7 +2097,7 @@ const downloadIdentitySheet = async () => {
             >
               <option value="">Selecciona una identidad</option>
               {identities.map((item) => (
-                <option key={item.id} value={item.id}>
+                <option key={item.id} value={item.id} disabled={paired && item.id === partnerId}>
                   {item.name}
                 </option>
               ))}
@@ -2098,6 +2146,63 @@ const downloadIdentitySheet = async () => {
             </div>}
           </div>
 
+          {paired && <div className="scene-field">
+            <label htmlFor="first-side">Posición en la foto</label>
+            <select id="first-side" value={firstSide} disabled={isGeneratingImage}
+              onChange={e => setFirstSide(e.target.value === "left" ? "left" : "right")}>
+              <option value="left">Izquierda</option>
+              <option value="right">Derecha</option>
+            </select>
+          </div>}
+        </div>
+        {supportsPair && <button type="button" className="text-button" style={{paddingBlock:12}}
+          disabled={isGeneratingImage} onClick={() => {
+            setPaired(!paired);
+            setPartnerId(""); setPartnerPose(""); setPartnerWardrobe("");
+            setFirstSide("left"); setInteraction("Posan juntas mirando a la cámara");
+            setImageError(""); setGeneratedImage("");
+          }}>{paired ? "− Quitar segunda identidad" : "+ Agregar segunda identidad"}</button>}
+        {paired && <>
+          <h3>Persona 2 · {firstSide === "left" ? "Derecha" : "Izquierda"}</h3>
+          {identities.length < 2 && <p>Necesitas <a href="#identidades">crear otra identidad</a> para combinarlas.</p>}
+          <div className="scene-fields">
+            <div className="scene-field">
+              <label htmlFor="partner">Segunda identidad</label>
+              <select id="partner" value={partnerId} disabled={isGeneratingImage}
+                onChange={e => { setPartnerId(e.target.value); setImageError(""); setGeneratedImage(""); }}>
+                <option value="">Selecciona otra identidad</option>
+                {identities.map(item => <option key={item.id} disabled={item.id === selectedIdentityId}
+                  value={item.id}>{item.name}</option>)}
+              </select>
+            </div>
+            <div className="scene-field">
+              <label htmlFor="partner-wardrobe">Vestuario de la persona 2</label>
+              <select id="partner-wardrobe" disabled={isGeneratingImage} value={partnerWardrobe}
+                onChange={e => setPartnerWardrobe(e.target.value)}>
+                <option value="">Selecciona un vestuario</option>
+                {wardrobes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </div>
+            <div className="scene-field">
+              <label htmlFor="partner-pose">Pose de la persona 2</label>
+              <select id="partner-pose" disabled={isGeneratingImage} value={partnerPose}
+                onChange={e => setPartnerPose(e.target.value)}>
+                <option value="">Selecciona una pose</option>
+                {poses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </div>
+          </div>
+          <h3>Escena compartida</h3>
+        </>}
+        <div className="scene-fields" style={{marginTop: 12}}>
+          {paired && <div className="scene-field">
+            <label htmlFor="interaction">Interacción</label>
+            <select id="interaction" disabled={isGeneratingImage} value={interaction} onChange={e => setInteraction(e.target.value)}>
+              {["Posan juntas mirando a la cámara", "Se miran", "Conversan", "Caminan lado a lado", "Se abrazan", "Cada persona mantiene su pose"].map(text =>
+                <option key={text}>{text}</option>)}
+            </select>
+            <p className="description">Elige poses compatibles. La foto se guardará en ambas galerías. Dos identidades requieren OpenAI o Kling.</p>
+          </div>}
           <div className="scene-field">
             <label htmlFor="scene-environment">Ambiente</label>
             <select
@@ -2133,7 +2238,7 @@ const downloadIdentitySheet = async () => {
           type="button"
           className="scene-generate-button"
           onClick={generateImage}
-          disabled={isGeneratingImage || preparingScene || engines.ready === null}
+          disabled={isGeneratingImage || preparingScene || engines.ready === null || (paired && (!partnerId || !selectedIdentityId))}
           aria-busy={isGeneratingImage}
         >
           {engines.ready === null ? "Cargando motores…" :

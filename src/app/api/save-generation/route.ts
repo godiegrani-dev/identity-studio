@@ -21,9 +21,18 @@ export async function POST(request: Request) {
 
   const prompt = buildText(spec, engine);
   if (!prompt) return new Response(null, {status: 400});
-  const { data, error } = await client.from("generations").insert({
-    owner_id: user.id, identity_id: identityId, image_path: path, prompt,
-  }).select("id, created_at").single();
-  if (error || !data) return new Response(null, {status: 502});
-  return Response.json({id: data.id, created_at: data.created_at});
+  const ids = spec.pair ? [identityId, spec.pair.secondId] : [identityId];
+  if (spec.pair) {
+    if (spec.pair.firstId !== identityId) return new Response(null, {status: 400});
+    const {data: owned, error} = await client.from("identities").select("id")
+      .eq("owner_id", user.id).in("id", ids);
+    if (error || owned?.length !== 2) return new Response(null, {status: 403});
+  }
+  // One atomic insert, one shared object. Return only the primary gallery entry.
+  const { data, error } = await client.from("generations").insert(ids.map(id => ({
+    owner_id: user.id, identity_id: id, image_path: path, prompt,
+  }))).select("id, identity_id, created_at");
+  const first = data?.find(row => row.identity_id === identityId);
+  if (error || !first) return new Response(null, {status: 502});
+  return Response.json({id: first.id, created_at: first.created_at});
 }

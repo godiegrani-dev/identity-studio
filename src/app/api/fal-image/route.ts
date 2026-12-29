@@ -23,11 +23,21 @@ function fail(error: string, status: number) {
   return Response.json({ error }, { status });
 }
 
-function buildInput(model: FalModel, text: string, refs: string[], location?: string, resolution = "1K") {
+function buildInput(model: FalModel, text: string, refs: string[], location?: string, resolution = "1K", second?: string[]) {
   // fal enforces account permissions. These preferences cannot be overridden by the client.
   const common = { num_images: 1, sync_mode: true, output_format: "jpeg" };
   const image_urls = location ? [location, ...refs] : refs;
   if (model === "kling") {
+    if (second) {
+      const element = ([front, ...angles]: string[]) => ({
+        frontal_image_url: front,
+        ...(angles.length ? { reference_image_urls: angles } : {}),
+      });
+      return {
+        ...common, image_urls: [location || refs[0]], resolution, aspect_ratio: "2:3",
+        enable_safety_checker: true, elements: [element(refs), element(second)], prompt: text,
+      };
+    }
     const [base, ...angles] = image_urls;
     const first = "@Image";
     const subject = angles.length ? "@Element1" : `the person in ${first}`;
@@ -83,18 +93,28 @@ export async function POST(request: Request) {
           /^[a-zA-Z0-9._/-]+$/.test(p) && !p.split("/").includes("..")))
       return fail("Revisa las referencias de la identidad.", 400);
 
+    const pair = body.spec?.kind === "scene" && body.spec.pair;
+    const second = pair ? body.secondPaths : [];
+    if (pair && (model !== "kling" || pair.firstId !== identityId ||
+        pair.firstCount !== paths.length || !!environmentId !== !!body.spec.hasLocation ||
+        !Array.isArray(second) || pair.secondCount !== second.length ||
+        !second.every(p => typeof p === "string" && p.startsWith(`${user.id}/${pair.secondId}/`) &&
+          /^[a-zA-Z0-9._/-]+$/.test(p) && !p.split("/").includes(".."))))
+      return fail("Revisa las referencias de las dos identidades.", 400);
+
     if (environmentId !== undefined && !validId(environmentId))
       return fail("El ambiente seleccionado no es válido.", 400);
     const locationPath = environmentId
       ? `${user.id}/library/environments/${environmentId}.jpg` : undefined;
     const bucket = client.storage.from("identity-references");
-    const urls = await Promise.all([...paths, ...(locationPath ? [locationPath] : [])].map(async path => {
+    const urls = await Promise.all([...paths, ...second, ...(locationPath ? [locationPath] : [])].map(async path => {
       const { data } = await bucket.createSignedUrl(path, 600);
       return data?.signedUrl;
     }));
     if (!urls.every((u): u is string => !!u)) return fail("No se pudieron preparar las referencias.", 422);
     const location = locationPath ? urls.pop() : undefined;
-    const input = buildInput(model, prompt, urls, location, body.resolution === "2K" ? "2K" : "1K");
+    const secondUrls = pair ? urls.splice(paths.length) : undefined;
+    const input = buildInput(model, prompt, urls, location, body.resolution === "2K" ? "2K" : "1K", secondUrls);
     if (model === "kling" && input.prompt.length > 2500)
       return fail("La descripción supera el límite de Kling.", 400);
     const result = await fetch(`https://fal.run/${endpoints[model]}`, {

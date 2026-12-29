@@ -4,7 +4,7 @@ import OpenAI, { toFile } from "openai";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
@@ -49,6 +49,10 @@ if (
       ? (referenceImages as string[])
       : [];
 
+    const pair = body.spec.kind === "scene" && body.spec.pair;
+    if (pair && referenceUrls.length !== pair.firstCount + pair.secondCount + Number(!!body.spec.hasLocation))
+      return NextResponse.json({error: "Faltan referencias para la escena de dos personas."}, {status: 400});
+
     let result: Awaited<ReturnType<typeof openai.images.generate>>;
 
     if (referenceUrls.length > 0) {
@@ -89,6 +93,15 @@ if (
           );
         }
 
+        if (pair) {
+          const i = validatedUrls.length;
+          const expected = i < pair.firstCount ? pair.firstId :
+            i < pair.firstCount + pair.secondCount ? pair.secondId : "library/environments";
+          const prefix = "/storage/v1/object/sign/identity-references/";
+          const owner = (validatedUrls[0] ?? parsedUrl).pathname.slice(prefix.length).split("/")[0];
+          if (!parsedUrl.pathname.startsWith(prefix + owner + "/" + expected + "/"))
+            return NextResponse.json({error: "La referencia no corresponde a la identidad seleccionada."}, {status: 400});
+        }
         validatedUrls.push(parsedUrl);
       }
 

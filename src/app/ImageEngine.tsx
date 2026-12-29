@@ -18,17 +18,14 @@ export function useImageEngines() {
       }).then(data => {
       if (!active) return;
       setReady(!!data.configured);
-      if (data.configured) {
-        setScene("kling");
-        setSheet("kling");
-      }
     }).catch(() => { if (active) setReady("unreachable"); });
     return () => { active = false; };
   }, []);
   return { ready, scene, setScene, sheet, setSheet };
 }
 
-export function EnginePicker({ value, change, busy, ready }: {
+export function EnginePicker({ value, change, busy, ready, paired }: {
+  paired?: boolean;
   value: ImageModel;
   change: (model: ImageModel) => void;
   busy: boolean;
@@ -43,7 +40,7 @@ export function EnginePicker({ value, change, busy, ready }: {
         <select value={value} disabled={busy || ready === null}
           onChange={e => change(e.target.value as ImageModel)}>
           {(Object.keys(imageModels) as ImageModel[]).map(key =>
-            <option key={key} value={key} disabled={key !== "openai" && ready !== true}>
+            <option key={key} value={key} disabled={key !== "openai" && (ready !== true || (paired && key !== "kling"))}>
               {imageModels[key]}{key !== "openai" ? " · fal.ai" : ""}
             </option>)}
         </select>
@@ -61,7 +58,7 @@ export function EnginePicker({ value, change, busy, ready }: {
 
 export async function generateWithFal(model: FalModel, spec: GenerationSpec, identityId: string,
   paths: string[], environmentId?: string,
-  kling?: { resolution: "1K" | "2K" }): Promise<string> {
+  kling?: { resolution: "1K" | "2K"; secondPaths?: string[] }): Promise<string> {
   const session = await supabase?.auth.getSession();
   const token = session?.data.session?.access_token;
   if (!token) throw new Error("Inicia sesión para generar imágenes.");
