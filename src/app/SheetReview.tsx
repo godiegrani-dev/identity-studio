@@ -1,0 +1,196 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { imageModels } from "@/lib/imageModels";
+import { extractDna, renderView, sheetViews, type Identity, type Profile } from "./sheet";
+import "./sheet.css";
+
+type Props = {
+  identity: Identity;
+  userId: string;
+  autoStart: boolean;
+  saved: (identity: Identity) => void;
+  busyChanged: (busy: boolean) => void;
+};
+
+export default function SheetReview({ identity, userId, autoStart, saved, busyChanged }: Props) {
+  const profile = identity.profile_json;
+  const batch = profile.sheetBatch!;
+  const approved = profile.visualSheet ?? {};
+  const paths = { ...approved, ...batch.drafts };
+  const remaining = sheetViews.filter(v => !paths[v.id]);
+  const count = Object.keys(approved).length;
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [open, setOpen] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const busy = useRef(false);
+  const pause = useRef(false);
+  const version = useRef(profile);
+  const busyLabel = status !== "";
+  const pathKey = JSON.stringify(sheetViews.map(v => paths[v.id] || ""));
+  const view = sheetViews.find(v => v.id === open);
+
+  useEffect(() => {
+    if (remaining.length || !supabase) return;
+    const bucket = supabase.storage.from("identity-references");
+    let active = true;
+    const paths: string[] = JSON.parse(pathKey);
+    void Promise.all(paths.map(async path => {
+      const {data} = await bucket.createSignedUrl(path, 3600);
+      return [path, data?.signedUrl ?? ""] as const;
+    })).then(entries => {
+      if (active) setUrls(Object.fromEntries(entries));
+    }).catch(() => { if (active) setError("No se pudieron cargar las miniaturas."); });
+    return () => { active = false; };
+  }, [pathKey, remaining.length, refresh]);
+
+  useEffect(() => {
+    if (open) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [open]);
+
+  // Compare revisions so another tab cannot overwrite a newer approval.
+  async function commit(next: Profile) {
+    const revision = version.current.sheetBatch!.revision;
+    const updated = next.sheetBatch
+      ? { ...next, sheetBatch: { ...next.sheetBatch, revision: crypto.randomUUID() } }
+      : next;
+    const { data, error } = await supabase!.from("identities")
+      .update({ profile_json: updated }).eq("id", identity.id)
+      .eq("profile_json->sheetBatch->>revision", revision)
+      .select("id").single();
+    if (error || !data) throw new Error("No se pudo confirmar el guardado. Recarga la ficha antes de continuar.");
+    version.current = updated;
+    saved({ ...identity, profile_json: updated });
+  }
+
+  async function run(action?: { id: string; accept: boolean } | "manual") {
+    if (busy.current || !supabase || !version.current.sheetBatch) return;
+    busy.current = true;
+    pause.current = false;
+    busyChanged(true);
+    setError("");
+    setStatus("Guardando…");
+    const bucket = supabase.storage.from("identity-references");
+    try {
+      let current = version.current;
+      const state = current.sheetBatch!;
+      if (action === "manual") {
+        if (!window.confirm("¿Salir del proceso automático? Se conservarán los originales y las tomas aprobadas. Se eliminarán las pendientes.")) return;
+        await commit({ ...current, sheetBatch: undefined });
+        if (Object.keys(state.drafts).length) await bucket.remove(Object.values(state.drafts));
+        return;
+      }
+      if (action) {
+        const { id, accept } = action;
+        const path = state.drafts[id];
+        if (!path || state.rejected.includes(id)) return;
+        const drafts = { ...state.drafts };
+        const visualSheet = { ...current.visualSheet };
+        const rejected = [...state.rejected];
+        if (accept) {
+          visualSheet[id] = path;
+          delete drafts[id];
+        } else rejected.push(id);
+        const pending = Object.keys(drafts).filter(key => !rejected.includes(key));
+        const done = !pending.length && !rejected.length;
+        await commit({ ...current, visualSheet,
+          sheetBatch: done ? undefined : { ...state, drafts, rejected } });
+        setOpen("");
+        if (done || pending.length) return;
+        current = version.current;
+      }
+
+      const round = current.sheetBatch!;
+      const rejected = round.rejected;
+      const missing = sheetViews.filter(v => !current.visualSheet?.[v.id] && !round.drafts[v.id]);
+      if (!missing.length && Object.keys(round.drafts).some(id => !rejected.includes(id))) return;
+      // Claim the round before making any paid calls, including after a reload.
+      const drafts = { ...round.drafts };
+      const obsolete = rejected.map(id => drafts[id]).filter(Boolean);
+      for (const id of rejected) delete drafts[id];
+      await commit({ ...current, sheetBatch: { ...round, drafts, rejected: [] } });
+      if (obsolete.length) await bucket.remove(obsolete);
+      if (!current.visualDna) {
+        setStatus("Analizando los rasgos de las fotos…");
+        const visualDna = await extractDna(current.images ?? []);
+        await commit({ ...version.current, visualDna });
+      }
+      for (const v of sheetViews) {
+        current = version.current;
+        if (pause.current) break;
+        if (current.visualSheet?.[v.id] || current.sheetBatch!.drafts[v.id]) continue;
+        setStatus("Generando " + v.label.replace(/^\d+\. /, "").toLowerCase() + "…");
+        const image = await renderView({ ...identity, profile_json: current }, v, round.engine);
+        const blob = await (await fetch(image)).blob();
+        if (blob.type !== "image/jpeg" || !blob.size || blob.size > 10*1024*1024)
+          throw new Error("No se pudo guardar la toma en formato JPEG de hasta 10 MB.");
+        const path = `${userId}/${identity.id}/visual-sheet/${v.id}-${crypto.randomUUID()}.jpg`;
+        const {error} = await bucket.upload(path, blob, { contentType: blob.type, upsert: false });
+        if (error) throw new Error("No se pudo subir la toma. Comprueba tu conexión y almacenamiento.");
+        const b = current.sheetBatch!;
+        await commit({ ...current, sheetBatch: { ...b, drafts: { ...b.drafts, [v.id]: path } } });
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo completar la operación.");
+    } finally {
+      busy.current = false;
+      busyChanged(false);
+      setStatus("");
+    }
+  }
+
+  // Only start automatically on creation. Reopening a saved job never spends credits.
+  const start = useRef(autoStart);
+  useEffect(() => {
+    if (start.current) { start.current = false; void run(); }
+  }, []);
+
+  const ready = !remaining.length;
+  const rejectedCount = batch.rejected.length;
+  const needsRetry = ready && count + rejectedCount === sheetViews.length;
+  const decision = (id: string) => approved[id] ? "Aprobada" :
+    batch.rejected.includes(id) ? "Descartada" : "Por revisar";
+  const notice = error && <p className="studio-message" role="alert">{error}</p>;
+  return <div className="sheet-review">
+    <h3>Ficha visual · {imageModels[batch.engine]}</h3>
+    <p role="status">{status || (ready ? `${count} aprobadas · ${rejectedCount} descartadas · ${8-count-rejectedCount} por revisar` : "Proceso pendiente")}</p>
+    {!open && notice}
+    {!ready || needsRetry ? <>
+      <progress max={8} value={8-remaining.length-rejectedCount} />
+      <p>{8-remaining.length-rejectedCount} de 8 tomas guardadas</p>
+      {busyLabel ? <>
+        <p>Mantén abierta la app. Puedes pausar después del paso actual.</p>
+        <button type="button" onClick={() => { pause.current = true; setStatus("Pausando al terminar este paso…"); }}>Pausar</button>
+      </> : <button type="button" onClick={() => run()}>Continuar · {remaining.length+rejectedCount} tomas con saldo</button>}
+    </> : <>
+      <p>Abre cada toma para revisarla. Al terminar, se regenerarán solo las descartadas con cargo a tu saldo.</p>
+      <div className="sheet-grid">
+        {sheetViews.map(v => <button key={v.id} type="button" disabled={busyLabel || !urls[paths[v.id]]}
+          onClick={() => setOpen(v.id)}>
+          {urls[paths[v.id]] && <img src={urls[paths[v.id]]} alt="" onError={() => setError("Actualiza las miniaturas para volver a ver las fotos.")} />}
+          <strong>{v.label}</strong><span>{decision(v.id)}</span>
+        </button>)}
+      </div>
+      {(!Object.values(paths).every(path => urls[path]) || error) &&
+        <button type="button" disabled={busyLabel} onClick={() => {setError(""); setRefresh(n => n+1);}}>Actualizar miniaturas</button>}
+    </>}
+    {!busyLabel && <button type="button" className="text-button" onClick={() => run("manual")}>Salir del proceso automático</button>}
+    <dialog ref={dialog} aria-labelledby="shot-title" onClose={() => setOpen("")}>
+      {view && <>
+        <h3 id="shot-title">{view.label}</h3>
+        <img src={urls[paths[open]]} alt={view.label} />
+        {notice}
+        {decision(open) === "Por revisar" ? <div className="sheet-actions">
+          <button type="button" disabled={busyLabel} onClick={() => run({id:open,accept:true})}>Aprobar</button>
+          <button type="button" disabled={busyLabel} onClick={() => run({id:open,accept:false})}>Descartar</button>
+        </div> : <p>{decision(open)}</p>}
+        <button type="button" className="text-button" onClick={() => setOpen("")}>Cerrar</button>
+      </>}
+    </dialog>
+  </div>;
+}

@@ -2,6 +2,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { extractDna, renderView, sheetViews, type Identity, type Profile } from "./sheet";
+import SheetReview from "./SheetReview";
 import { InstallGuide } from "./MobileApp";
 import { useRouter } from "next/navigation";
 import LibraryGrid, { prepareCover, uploadCover, removeLibraryItem, type Library } from "./LibraryGrid";
@@ -14,27 +16,6 @@ function engineFromPath(path: string) {
   const prefix = path.split("/").pop()?.split("_")[0];
   return isFalModel(prefix) ? imageModels[prefix] : "OpenAI";
 }
-
-type Profile = {
-  scene?: string;
-  pose?: string;
-  images?: string[];
-  visualDna?: {
-    face?: string;
-    hairEyes?: string;
-    physique?: string;
-    distinctiveFeatures?: string;
-    identityLock?: string;
-  };
-  visualSheet?: Record<string, string>;
-};
-
-type Identity = {
-  id: string;
-  name: string;
-  profile_json: Profile;
-  created_at: string;
-};
 
 type ReferenceImage = {
   id: string;
@@ -147,6 +128,9 @@ export default function Home() {
   const router = useRouter();
   const engines = useImageEngines();
   const sceneBusy = useRef(false);
+  const [autoStart, setAutoStart] = useState("");
+  const [batchRunning, setBatchRunning] = useState(false);
+  const creating = useRef(false);
   const sheetBusy = useRef<number | null>(null);
   const limit = promptLimit(engines.scene);
   const [userId, setUserId] = useState("");
@@ -201,20 +185,7 @@ export default function Home() {
   
   const [showLargeImage, setShowLargeImage] = useState(false);
   const [sheetView, setSheetView] = useState("face-front");
-  const sheetViews = [
-  { id: "face-front", label: "1. Rostro frontal", prompt: "close-up frontal del rostro, mirada directa y expresión neutra" },
-  { id: "face-left-three-quarter", label: "2. Rostro tres cuartos izquierdo", prompt: "primer plano del rostro en ángulo tres cuartos hacia la izquierda" },
-  { id: "face-right-three-quarter", label: "3. Rostro tres cuartos derecho", prompt: "primer plano del rostro en ángulo tres cuartos hacia la derecha" },
-  { id: "face-left-profile", label: "4. Perfil izquierdo", prompt: "perfil izquierdo del rostro, nariz y mandíbula claramente visibles" },
-  { id: "face-right-profile", label: "5. Perfil derecho", prompt: "perfil derecho del rostro, nariz y mandíbula claramente visibles" },
-  { id: "body-front", label: "6. Cuerpo frontal", prompt: "vista frontal de cuerpo entero, postura neutral y brazos ligeramente separados" },
-  { id: "body-side", label: "7. Cuerpo lateral", prompt: "vista lateral de cuerpo entero, postura natural y neutral" },
-  { id: "body-back", label: "8. Cuerpo posterior", prompt: "vista posterior de cuerpo entero, postura neutral" },
-  ];
   const [sheetImage, setSheetImage] = useState("");
-  const [sheetImages, setSheetImages] = useState<
-  { view: string; image: string }[]
-  >([]);
   const [savedSheetImages, setSavedSheetImages] = useState<
   { view: string; image: string }[]
   >([]);
@@ -649,46 +620,7 @@ async function analyzeIdentity() {
   setMessage("");
 
   try {
-    const bucket = client.storage.from("identity-references");
-    const referenceImages = await Promise.all(
-      paths.map(async (path, index) => {
-        const { data, error } = await bucket.createSignedUrl(path, 3600);
-        if (error || !data?.signedUrl) {
-          throw new Error(`No se pudo acceder a la referencia ${index + 1}. Revisa tu sesión y la fotografía guardada.`);
-        }
-        return data.signedUrl;
-      })
-    );
-
-    const response = await fetch("/api/analyze-identity", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ referenceImages }),
-    });
-
-    const data = await response.json().catch(() => null);
-    if (!response.ok || !data) {
-      throw new Error(data?.error || (response.status === 504
-        ? "El análisis tardó demasiado. Inténtalo de nuevo."
-        : `El análisis no devolvió una respuesta válida (HTTP ${response.status}).`));
-    }
-
-    const visualDna = data.visualDna;
-
-    if (
-      !visualDna ||
-      typeof visualDna.face !== "string" ||
-      typeof visualDna.hairEyes !== "string" ||
-      typeof visualDna.physique !== "string" ||
-      typeof visualDna.distinctiveFeatures !== "string" ||
-      typeof visualDna.identityLock !== "string"
-    ) {
-      throw new Error("La respuesta de la IA no contiene todos los campos esperados.");
-    }
-
-    if (!Object.values(visualDna).some((value) => typeof value === "string" && value.trim())) {
-      throw new Error("No se detectaron rasgos visibles. Revisa las referencias.");
-    }
+    const visualDna = await extractDna(paths);
     setAnalysisReady(true);
     setEditFace(visualDna.face);
     setEditHairEyes(visualDna.hairEyes);
@@ -711,12 +643,12 @@ const profileVisit = useRef(0);
 
 function changeProfile(identity: Identity | null) {
   profileVisit.current += 1;
+  setAutoStart("");
   setSelectedIdentity(identity);
   setEditing(false);
   setSavedImages([]);
   setLoadingImages(!!identity);
   setSavedSheetImages([]);
-  setSheetImages([]);
   setSheetView("face-front");
   setSheetImage("");
   setSheetError("");
@@ -750,67 +682,8 @@ async function generateSheetImage() {
   setSheetImage("");
 
   try {
-    const visualDna = selectedIdentity.profile_json?.visualDna;
-
-    const identityDescription = [
-      visualDna?.face && `Rostro: ${visualDna.face}`,
-      visualDna?.hairEyes && `Cabello y ojos: ${visualDna.hairEyes}`,
-      visualDna?.physique && `Constitución: ${visualDna.physique}`,
-      visualDna?.distinctiveFeatures &&
-        `Rasgos distintivos: ${visualDna.distinctiveFeatures}`,
-      visualDna?.identityLock &&
-        `Conservación de identidad: ${visualDna.identityLock}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    const prompt = [
-      "Create one photorealistic character identity reference photograph.",
-      "Use the supplied original reference photos as the primary visual source.",
-      "Preserve the same adult person's recognizable facial features, hair, eye color, skin tone and visible body proportions.",
-      "Do not invent a different person or combine multiple identities.",
-      "Neutral studio lighting, plain light gray background, realistic anatomy, no text, no collage, no watermark.",
-      `Requested view: ${view.prompt}.`,
-      identityDescription
-        ? `Additional visual identity description:\n${identityDescription}`
-        : "",
-      view.id.startsWith("body-")
-        ? "Full body visible from head to feet, wearing simple opaque fitted neutral clothing."
-        : "Head and face clearly visible, shoulders included, no extreme perspective.",
-    ]
-      .filter(Boolean)
-      .join("\n\n");
-
-    if (engines.sheet !== "openai") {
-      const text = prompt.length > promptLimit(engines.sheet)
-        ? prompt.replace(identityDescription, "").replace("Additional visual identity description:", "")
-        : prompt;
-      const image = await generateWithFal(engines.sheet, text, selectedIdentity.id,
-        savedImages.slice(0, 4).map(image => image.path));
-      if (profileVisit.current === visit) setSheetImage(image);
-      return;
-    }
-
-    const response = await fetch("/api/generate-image", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        prompt,
-        referenceImages: savedImages.slice(0, 4).map((image) => image.url),
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || "No se pudo generar la toma.");
-    }
-
-    if (typeof data.image !== "string" || !data.image.startsWith("data:image/")) {
-      throw new Error("La respuesta no contiene una imagen válida.");
-    }
-
-    if (profileVisit.current === visit) setSheetImage(data.image);
+    const image = await renderView(selectedIdentity, view, engines.sheet);
+    if (profileVisit.current === visit) setSheetImage(image);
   } catch (error) {
     if (profileVisit.current !== visit) return;
     setSheetError(
@@ -897,11 +770,6 @@ async function approveSheetImage() {
     );
 
     if (profileVisit.current !== visit) return;
-    setSheetImages((current) => [
-      ...current.filter((item) => item.view !== view.id),
-      { view: view.id, image: sheetImage },
-    ]);
-
     setSheetImage("");
     setSheetError("");
     setMessage("Toma aprobada y guardada correctamente.");
@@ -1168,7 +1036,10 @@ if (wardrobesResult.error || posesResult.error || environmentsResult.error) {
       setSavedImages([]);
 
       if (!supabase || !selectedIdentity) return;
-
+      if (selectedIdentity.profile_json?.sheetBatch) {
+        setLoadingImages(false);
+        return;
+      }
       setLoadingImages(true);
 
       try {
@@ -1203,7 +1074,7 @@ if (wardrobesResult.error || posesResult.error || environmentsResult.error) {
     }
 
     loadPrivateImages();
-    void loadSavedSheetImages(() => active);
+    if (!selectedIdentity?.profile_json?.sheetBatch) void loadSavedSheetImages(() => active);
 
     return () => {
       active = false;
@@ -1483,10 +1354,6 @@ if (removeError) {
       previous.filter((item) => item.view !== view)
     );
 
-    setSheetImages((previous) =>
-      previous.filter((item) => item.view !== view)
-    );
-
     setMessage("Toma eliminada correctamente.");
   } catch (error) {
     if (profileVisit.current !== visit) return;
@@ -1739,6 +1606,7 @@ async function deleteIdentity() {
 }
 
   async function createIdentity() {
+    if (creating.current || engines.ready === null) return;
     if (!supabase || !userId) {
       setMessage("No hay una sesión activa. Inicia sesión de nuevo.");
       return;
@@ -1756,6 +1624,11 @@ async function deleteIdentity() {
       return;
     }
 
+    if (references.some(({file}) => !["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 10*1024*1024)) {
+      setMessage("Usa imágenes JPEG, PNG o WebP de hasta 10 MB para el análisis.");
+      return;
+    }
+    creating.current = true;
     setSaving(true);
     setMessage("");
 
@@ -1795,12 +1668,14 @@ async function deleteIdentity() {
         uploadedPaths.push(path);
       }
 
+      const profile: Profile = {
+        images: uploadedPaths,
+        sheetBatch: { engine: engines.sheet, drafts: {}, rejected: [], revision: crypto.randomUUID() },
+      };
       const { error: updateError } = await supabase
         .from("identities")
         .update({
-          profile_json: {
-            images: uploadedPaths,
-          },
+          profile_json: profile,
         })
         .eq("id", created.id);
 
@@ -1808,16 +1683,16 @@ async function deleteIdentity() {
 
       const savedIdentity: Identity = {
         ...created,
-        profile_json: {
-          images: uploadedPaths,
-        },
+        profile_json: profile,
       };
 
       setIdentities((previous) => [savedIdentity, ...previous]);
       references.forEach((reference) => URL.revokeObjectURL(reference.preview));
       setReferences([]);
       setIdentityName("");
-      setMessage("Identidad guardada correctamente, incluidas sus imágenes.");
+      changeProfile(savedIdentity);
+      setAutoStart(savedIdentity.id);
+      window.scrollTo(0, 0);
     } catch (error) {
       if (uploadedPaths.length > 0 && supabase) {
         await supabase.storage
@@ -1835,6 +1710,7 @@ async function deleteIdentity() {
           : "Ocurrió un error al guardar la identidad."
       );
     } finally {
+      creating.current = false;
       setSaving(false);
     }
   }
@@ -2626,7 +2502,7 @@ const downloadIdentitySheet = async () => {
           <button
             type="button"
             className="detail-back"
-            disabled={analyzingIdentity || savingEdits}
+            disabled={analyzingIdentity || savingEdits || batchRunning}
             onClick={() => changeProfile(null)}
           >
             ← Volver a mis identidades
@@ -2639,6 +2515,17 @@ const downloadIdentitySheet = async () => {
             {new Date(selectedIdentity.created_at).toLocaleDateString("es-MX")}
           </p>
 
+{selectedIdentity.profile_json?.sheetBatch ? (
+  <SheetReview key={selectedIdentity.id} identity={selectedIdentity} userId={userId}
+    autoStart={autoStart === selectedIdentity.id} busyChanged={setBatchRunning}
+    saved={next => {
+      if (!next.profile_json.sheetBatch && Object.keys(next.profile_json.visualSheet ?? {}).length === 8) {
+        setMessage("Ficha completa. Tus 8 tomas están aprobadas y ya puedes descargar la lámina.");
+      }
+      setSelectedIdentity(next);
+      setIdentities(items => items.map(item => item.id === next.id ? next : item));
+    }} />
+) : <>
 <div className="identity-actions">
   <button
     type="button"
@@ -2857,13 +2744,8 @@ const downloadIdentitySheet = async () => {
           )}
           
 
-<div className="master-prompt-section">
-  <h3>Ficha visual</h3>
-  <p className="description">
-    Genera ocho tomas de referencia de esta identidad. Revisa cada imagen
-    antes de aprobarla y guardarla en tu ficha.
-  </p>
-
+<details className="master-prompt-section">
+  <summary style={{cursor:"pointer", paddingBlock:12}}>Generar una toma manualmente</summary>
   <EnginePicker value={engines.sheet} ready={engines.ready} busy={sheetGenerating || !!sheetImage}
     change={model => { engines.setSheet(model); setSheetError(""); }} />
   <label htmlFor="sheet-view">Toma que deseas generar</label>
@@ -2935,33 +2817,11 @@ const downloadIdentitySheet = async () => {
     </div>
   )}
 
-  <p className="description">
-    Tomas aprobadas en esta sesión para {selectedIdentity.name}: {sheetImages.length} de 8.
-  </p>
-
-  {sheetImages.length > 0 && (
-    <div className="generated-image-result">
-      {sheetImages.map((item) => (
-        <div key={item.view}>
-          <p>{sheetViews.find((view) => view.id === item.view)?.label}</p>
-          <img
-            src={item.image}
-            alt={`Toma aprobada: ${item.view}`}
-            style={{ width: "140px", maxWidth: "100%", borderRadius: "8px" }}
-          />
-        </div>
-      ))}
-    </div>
-  )}
-</div>
-
+</details>
 
 <div className="master-prompt-section">
   <h3>Ficha visual guardada</h3>
-  <p className="description">
-    Tomas aprobadas que se recuperaron del almacenamiento privado.
-  </p>
-
+  <p className="description">{Object.keys(selectedIdentity.profile_json?.visualSheet ?? {}).length} de 8 tomas aprobadas</p>
   {savedSheetImages.length === 0 ? (
     <p className="description">
       Todavía no se han cargado tomas guardadas para esta identidad.
@@ -3125,19 +2985,20 @@ const downloadIdentitySheet = async () => {
     );
   })()}
 </div>
+</>}
         </section>
       ) : (
         <section className="workspace">
           <article className="panel">
             <h3>Nueva identidad</h3>
             <p className="description">
-              Asigna un nombre y añade las imágenes de referencia.
-              Se guardarán en tu espacio privado.
+              Añade fotos de una misma persona. Analizaremos sus rasgos y prepararemos
+              cinco vistas de rostro y tres de cuerpo para que las revises.
             </p>
 
             <label htmlFor="identity-name">Nombre de la identidad</label>
             <input
-              id="identity-name"
+              id="identity-name" disabled={saving}
               value={identityName}
               onChange={(event) => setIdentityName(event.target.value)}
               placeholder="Ej. Identidad editorial"
@@ -3148,9 +3009,9 @@ const downloadIdentitySheet = async () => {
                 Imágenes de referencia (máximo 12)
               </label>
               <input
-                id="reference-images"
+                id="reference-images" disabled={saving}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 multiple
                 onChange={(event) => {
                   addReferences(event.target.files);
@@ -3167,7 +3028,7 @@ const downloadIdentitySheet = async () => {
                       className="remove-reference"
                       type="button"
                       aria-label={`Quitar ${reference.name}`}
-                      onClick={() => removeReference(reference.id)}
+                      disabled={saving} onClick={() => removeReference(reference.id)}
                     >
                       ×
                     </button>
@@ -3176,12 +3037,11 @@ const downloadIdentitySheet = async () => {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={createIdentity}
-              disabled={saving}
-            >
-              {saving ? "Guardando..." : "Guardar identidad"}
+            <EnginePicker value={engines.sheet} ready={engines.ready} busy={saving} change={engines.setSheet} />
+            <p className="description">Se usará saldo para el análisis con OpenAI y 8 tomas con {imageModels[engines.sheet]}.
+              Al terminar cada revisión, las descartadas se regenerarán automáticamente con costo adicional.</p>
+            <button type="button" onClick={createIdentity} disabled={saving || engines.ready === null}>
+              {saving ? "Guardando referencias…" : "Crear identidad y generar 8 tomas"}
             </button>
 
           </article>
@@ -3201,12 +3061,12 @@ const downloadIdentitySheet = async () => {
                     type="button"
                     className="identity-open"
                     key={identity.id}
-                    onClick={() => changeProfile(identity)}
+                    disabled={saving} onClick={() => changeProfile(identity)}
                   >
                     <span className="identity-open-text">
                       <strong>{identity.name}</strong>
                       <span className="description">
-                        {identity.profile_json?.images?.length ?? 0} imágenes
+                        {identity.profile_json?.sheetBatch ? "Ficha en proceso · Continuar" : (identity.profile_json?.images?.length ?? 0) + " imágenes"}
                       </span>
                       <span className="description">
                         Creada:{" "}

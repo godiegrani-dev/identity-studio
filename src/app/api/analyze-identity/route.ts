@@ -17,7 +17,7 @@ function describeBadRequest(error: InstanceType<typeof OpenAI.APIError>) {
   const param = error.param ?? "";
   const index = param.match(/^input(?:\[0\]|\.0)\.content(?:\[(\d+)\]|\.(\d+))/);
   const n = Number(index?.[1] ?? index?.[2]);
-  const target = n >= 1 && n <= 3 ? `la referencia ${n}` : "una de las referencias";
+  const target = n >= 1 && n <= 12 ? `la referencia ${n}` : "una de las referencias";
   let reason = "OpenAI rechazó la solicitud de análisis.";
   if (/policy|safety|moderation/.test(code)) {
     reason = "OpenAI no permitió el análisis por sus políticas de contenido.";
@@ -69,11 +69,11 @@ export async function POST(request: Request) {
     if (
       !Array.isArray(urls) ||
       urls.length < 1 ||
-      urls.length > 3 ||
+      urls.length > 12 ||
       !urls.every((url) => typeof url === "string")
     ) {
       return NextResponse.json(
-        { error: "Envía entre 1 y 3 imágenes de referencia." },
+        { error: "Envía entre 1 y 12 imágenes de referencia." },
         { status: 400 }
       );
     }
@@ -94,8 +94,11 @@ export async function POST(request: Request) {
       "image/webp": "webp",
     };
 
-    const images = await Promise.all(
-      (urls as string[]).map(async (value, index) => {
+    // Bound concurrent downloads and decodes even with twelve full-size photos.
+    const images: { dataUrl: string }[] = [];
+    for (let start = 0; start < urls.length; start += 3) {
+      const group = await Promise.all((urls as string[]).slice(start, start + 3).map(async (value, offset) => {
+        const index = start + offset;
         let url: URL;
 
         try {
@@ -166,8 +169,9 @@ export async function POST(request: Request) {
             `No se pudo leer la referencia ${index + 1}. Usa una foto fija JPEG, PNG o WebP de hasta 64 megapíxeles.`
           );
         }
-      })
-    );
+      }));
+      images.push(...group);
+    }
 
     const result = await openai.responses.create({
       model: "gpt-4.1-mini",
@@ -247,3 +251,4 @@ export async function POST(request: Request) {
     );
   }
 }
+
