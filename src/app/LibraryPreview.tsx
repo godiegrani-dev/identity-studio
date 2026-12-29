@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { openAIHeaders } from "./ImageEngine";
-import type { Draft, PreviewKind, PreviewText } from "@/lib/libraryPreview";
+import { readPreview, type Draft, type PreviewKind, type PreviewText } from "@/lib/libraryPreview";
 import "./preview.css";
 
 const examples = {
@@ -39,15 +39,16 @@ export default function LibraryPreview({kind, initial, close, approve}: {
         return;
       }
       const response = await fetch("/api/library-preview", {
-        method:"POST", headers:await openAIHeaders(),
+        method:"POST", headers:{...await openAIHeaders(), Accept:"application/x-ndjson"},
+        cache:"no-store",
         body:JSON.stringify({kind,...(draft ?? initial),change:change.trim()}),
       });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.image) throw new Error(data?.error || "No se pudo generar la vista previa.");
-      setDraft(data);
+      setDraft(await readPreview(response));
       setChange("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo completar la operación.");
+      setError(err instanceof TypeError && action === "preview"
+        ? "Se interrumpió la conexión. No se confirmó la generación."
+        : err instanceof Error ? err.message : "No se pudo completar la operación.");
     } finally {
       setBusy("");
       lock.current = false;
@@ -83,7 +84,7 @@ export default function LibraryPreview({kind, initial, close, approve}: {
         <small>Cada cambio usa saldo de OpenAI. Aprobar y guardar no tiene costo adicional.</small>
         {change.trim() ? <button type="submit" disabled={!!busy}>Aplicar cambios</button>
           : <button type="button" disabled={!!busy} onClick={() => void run("save")}>Aprobar y guardar</button>}
-      </form> : !busy && <button className="retry" onClick={() => void run("preview")}>Volver a generar</button>}
+      </form> : !busy && <button className="retry" onClick={() => void run("preview")}>Volver a generar con saldo</button>}
     {!busy && <button className="back" type="button" onClick={close}>{partial ? "Cerrar" : "Volver al formulario"}</button>}
   </dialog>;
 }

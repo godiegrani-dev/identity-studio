@@ -2,7 +2,7 @@ import OpenAI, { toFile } from "openai";
 import { createClient } from "@supabase/supabase-js";
 import { openAIProblem } from "@/lib/editorial";
 import { previewKinds, previewPrompt, validPreviewText, type PreviewKind, type PreviewText } from "@/lib/libraryPreview";
-import sharp from "sharp";
+
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -10,6 +10,33 @@ export const maxDuration = 180;
 const fail = (error: string, status = 400) => Response.json({error}, {status});
 
 export async function POST(request: Request) {
+  if (request.headers.get("accept") !== "application/x-ndjson") return generate(request);
+  // A blank line keeps long requests active while the provider renders.
+  // The last line is the only JSON value. Never resubmit a paid request.
+  const encoder = new TextEncoder();
+  const pulse = encoder.encode("\n");
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(pulse);
+      timer = setInterval(() => controller.enqueue(pulse), 8000);
+      void generate(request).then(async result => {
+        const data = await result.json();
+        if (!cancelled) controller.enqueue(encoder.encode(JSON.stringify({...data, status: result.status}) + "\n"));
+      }).catch(() => {
+        if (!cancelled) controller.enqueue(encoder.encode('{"error":"Se interrumpió la vista previa.","status":502}\n'));
+      }).finally(() => {
+        clearInterval(timer);
+        if (!cancelled) controller.close();
+      });
+    },
+    cancel() { cancelled = true; clearInterval(timer); },
+  });
+  return new Response(stream, {headers:{"Content-Type":"application/x-ndjson","Cache-Control":"private, no-store, no-transform"}});
+}
+
+async function generate(request: Request) {
   try {
     const auth = request.headers.get("authorization");
     if (!auth?.startsWith("Bearer ")) return fail("Inicia sesión para generar la vista previa.", 401);
@@ -37,7 +64,7 @@ export async function POST(request: Request) {
           type:"object",additionalProperties:false,required:["name","description"],
           properties:{name:{type:"string"},description:{type:"string"}},
         }}},
-      });
+      }, {timeout: 25000});
       if (!response.output_text) return fail("No se pudo aplicar el cambio. Prueba con otra descripción.",422);
       const edited = JSON.parse(response.output_text);
       if (!validPreviewText(edited) || !edited.description.trim()) return fail("No se pudo actualizar la descripción.",502);
@@ -52,11 +79,15 @@ export async function POST(request: Request) {
       : await ai.images.generate(options);
     const encoded = result.data?.[0]?.b64_json;
     if (!encoded) return fail("No se recibió la vista previa.",502);
-    const jpeg = await sharp(Buffer.from(encoded,"base64")).resize({height:1200,withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
-    if (jpeg.length > 2600000) return fail("La vista previa es demasiado grande.",502);
-    return Response.json({...text,image:"data:image/jpeg;base64,"+jpeg.toString("base64")},{headers:{"Cache-Control":"private, no-store"}});
+    // The provider already returns JPEG. Resize only once, on approval in prepareCover.
+    if (!encoded.startsWith("/9j/")) return fail("Se recibió un formato de imagen inesperado.",502);
+    if (encoded.length > 3600000) return fail("La vista previa es demasiado grande.",502);
+    return Response.json({...text,image:"data:image/jpeg;base64,"+encoded},{headers:{"Cache-Control":"private, no-store"}});
   } catch (err) {
+    if (err instanceof OpenAI.APIConnectionTimeoutError)
+      return fail("OpenAI tardó demasiado en responder. No se confirmó la generación.",504);
     if (err instanceof OpenAI.APIError) {
+      console.warn("library-preview", {status:err.status,code:err.code,id:err.requestID});
       const problem = openAIProblem(err.code,err.status);
       if (problem.status === 422) return fail("El filtro de contenido rechazó la vista previa. Revisa la descripción.",422);
       return fail(problem.error,problem.status);

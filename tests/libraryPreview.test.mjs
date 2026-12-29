@@ -23,3 +23,14 @@ test("preview text validation accepts a name alone and rejects malformed input",
   for (const value of [null,{}, {name:" ",description:""}, {name:"Pose",description:[]},
       {name:"Sala",description:"a".repeat(4001)}]) assert.equal(validPreviewText(value),false);
 });
+
+import {readPreview} from "../src/lib/libraryPreview.ts";
+
+test("reads a delayed preview and preserves attribution for transport failures", async () => {
+  const draft = {name:"Palacio en el desierto",description:"Tadelakt",image:"data:image/jpeg;base64,/9j/"};
+  assert.deepEqual(await readPreview(new Response("\n\n"+JSON.stringify(draft)+"\n")),draft);
+  await assert.rejects(readPreview(new Response("gateway",{status:504})),/tiempo de espera/);
+  await assert.rejects(readPreview(new Response("<html>",{headers:{"Content-Type":"text/html"}})),/sesión/);
+  await assert.rejects(readPreview(new Response("broken",{status:502,headers:{"x-vercel-id":"abc-123"}})),/502 · ID abc-123/);
+  await assert.rejects(readPreview(new Response('\n{"status":422,"error":"Revisa la descripción."}',{headers:{"Content-Type":"application\/x-ndjson"}})),/Revisa la descripción. \(422\)/);
+});
