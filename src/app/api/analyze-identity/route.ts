@@ -1,4 +1,4 @@
-import { analysisActor, recordUsage } from "../aiUsage";
+import { analysisActor, recordUsage, providerCall } from "../aiUsage";
 import { analysisModel } from "@/lib/aiCost";
 import sharp from "sharp";
 import OpenAI from "openai";
@@ -8,6 +8,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const openai = new OpenAI({
+  maxRetries: 0,
   apiKey: process.env.OPENAI_API_KEY,
 });
 
@@ -176,7 +177,9 @@ export async function POST(request: Request) {
       images.push(...group);
     }
 
-    const result = await openai.responses.create({
+    const event = { model: analysisModel, operation: "analysis", category: "identity",
+      references: images.length } as const;
+    const result = await providerCall(actor, event, () => openai.responses.create({
       model: analysisModel,
       instructions:
         "Analiza las fotografías como referencias visuales de una misma persona adulta. Devuelve una ficha en español basada solo en rasgos visibles. Describe con precisión y neutralidad. No inventes detalles que no se distingan. Si hay diferencias de iluminación, ángulo o peinado, prioriza los rasgos consistentes. En todos los campos, incluido identityLock, conserva únicamente rasgos estables. Excluye sonrisas, gestos, expresión, dirección de la mirada, apertura momentánea de ojos y labios e inclinación de cabeza, aunque se repitan. No afirmes que puedes verificar una identidad biométrica.",
@@ -210,10 +213,9 @@ export async function POST(request: Request) {
           schema: fieldsSchema,
         },
       },
-    });
+    }));
+    await recordUsage(actor, {...event, images:0, outcome:result.output_text ? "ok" : "failed"}, result);
 
-    await recordUsage(actor, { model: analysisModel, operation: "analysis", category: "identity",
-      references: images.length, images: 0 }, result);
     const output = result.output_text;
 
     if (!output) {

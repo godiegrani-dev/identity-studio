@@ -149,6 +149,7 @@ export default function Home() {
   const creating = useRef(false);
   const sheetBusy = useRef<number | null>(null);
   const [userId, setUserId] = useState("");
+  const [canViewCosts, setCanViewCosts] = useState(false);
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [wardrobes, setWardrobes] = useState<LibraryItem[]>([]);  
   const [wardrobeName, setWardrobeName] = useState("");
@@ -922,6 +923,9 @@ try {
       }
 
       setUserId(data.user.id);
+      void supabase.rpc("studio_is_admin").then(({data:allowed}) => {
+        if (active) setCanViewCosts(allowed === true);
+      });
 
       const { data: rows, error: loadError } = await supabase
         .from("identities")
@@ -1855,6 +1859,7 @@ const downloadIdentitySheet = async () => {
                 })}
               </nav>
               <InstallGuide />
+              {canViewCosts && <p><a href="/admin" style={{color:"inherit"}}>Panel de costos →</a></p>}
             </section>
           )}
           {message && <p className="studio-message" role="status">{message}</p>}

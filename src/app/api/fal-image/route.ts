@@ -1,4 +1,4 @@
-import { recordUsage } from "../aiUsage";
+import { recordUsage, providerCall, type Event } from "../aiUsage";
 import { klingPairImages } from "@/lib/klingPair";
 import { buildText } from "../generationText";
 import { falFailure } from "@/lib/falFailure";
@@ -115,38 +115,50 @@ export async function POST(request: Request) {
     const input = buildInput(model, prompt, urls, location, body.resolution === "2K" ? "2K" : "1K", secondUrls);
     if (model === "kling" && input.prompt.length > 2500)
       return fail("La descripción supera el límite de Kling.", 400);
-    const result = await fetch(`https://fal.run/${endpoints[model]}`, {
-      method: "POST", cache: "no-store", redirect: "error",
-      headers: { Authorization: `Key ${key}`, "Content-Type": "application/json", "X-Fal-Store-IO": "0" },
-      body: JSON.stringify(input), signal: AbortSignal.timeout(160000),
-    });
-    if (!result.ok) return falFailure(result, model, { environment: !!location });
-    const output = await result.json().catch(() => null);
-    const url = output?.images?.[0]?.url;
-    await recordUsage({auth, userId:user.id}, {
+    const actor = {auth, userId:user.id};
+    const event: Event = {
       model: endpoints[model], operation: body.spec.kind === "sheet" ? "sheet" : "scene",
       quality: "resolution" in input ? input.resolution : "1600x2400",
       people: pair ? 2 : 1, references: paths.length + second.length + Number(!!location),
-      requestId: result.headers.get("x-fal-request-id"), images: Number(!!url),
-    });
-    if (typeof url !== "string" || !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(url))
-      return fail("fal.ai no devolvió una imagen válida. Revisa el historial antes de repetir.", 502);
+      images:0, outcome:"failed",
+    };
+    const result = await providerCall(actor, event, () => fetch(`https://fal.run/${endpoints[model]}`, {
+      method: "POST", cache: "no-store", redirect: "error",
+      headers: { Authorization: `Key ${key}`, "Content-Type": "application/json", "X-Fal-Store-IO": "0" },
+      body: JSON.stringify(input), signal: AbortSignal.timeout(160000),
+    }));
+    event.requestId = result.headers.get("x-fal-request-id");
+    try {
+      if (!result.ok) {
+        event.free = result.status >= 500;
+        return falFailure(result, model, { environment: !!location });
+      }
+      const output = await result.json().catch(() => null);
+      const url = output?.images?.[0]?.url;
+      event.images = Number(!!url);
+      if (typeof url !== "string" || !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(url))
+        return fail("fal.ai no devolvió una imagen válida. Revisa el historial antes de repetir.", 502);
 
-    // Keep the JSON response below the serverless payload limit and match sheet storage.
-    const image = Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
-    // Stream larger Kling JPEGs unchanged rather than reducing resolution to fit JSON.
-    if (model === "kling" && image[0] === 255 && image[1] === 216 && image.length > 3000000) {
-      return new Response(new Blob([new Uint8Array(image)]).stream(), {
-        headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" },
-      });
+      // Keep the JSON response below the serverless payload limit and match sheet storage.
+      const image = Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
+      // Stream larger Kling JPEGs unchanged rather than reducing resolution to fit JSON.
+      if (model === "kling" && image[0] === 255 && image[1] === 216 && image.length > 3000000) {
+        event.outcome = "ok";
+        return new Response(new Blob([new Uint8Array(image)]).stream(), {
+          headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" },
+        });
+      }
+      let jpeg = image;
+      if (image.length > 3000000 || image[0] !== 255 || image[1] !== 216) {
+        jpeg = await sharp(image).rotate().resize(1600, 2400, { fit: "inside", withoutEnlargement: true })
+          .jpeg({ quality: 85 }).toBuffer();
+        if (jpeg.length > 3000000) jpeg = await sharp(jpeg).resize(1024).jpeg({ quality: 78 }).toBuffer();
+      }
+      event.outcome = "ok";
+      return Response.json({ image: `data:image/jpeg;base64,${jpeg.toString("base64")}` });
+    } finally {
+      await recordUsage(actor,event);
     }
-    let jpeg = image;
-    if (image.length > 3000000 || image[0] !== 255 || image[1] !== 216) {
-      jpeg = await sharp(image).rotate().resize(1600, 2400, { fit: "inside", withoutEnlargement: true })
-        .jpeg({ quality: 85 }).toBuffer();
-      if (jpeg.length > 3000000) jpeg = await sharp(jpeg).resize(1024).jpeg({ quality: 78 }).toBuffer();
-    }
-    return Response.json({ image: `data:image/jpeg;base64,${jpeg.toString("base64")}` });
   } catch {
     return fail("No se pudo confirmar el resultado. Revisa tu historial de fal.ai antes de repetir el intento.", 502);
   }

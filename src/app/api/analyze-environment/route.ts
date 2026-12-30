@@ -1,4 +1,4 @@
-import { analysisActor, recordUsage } from "../aiUsage";
+import { analysisActor, recordUsage, providerCall } from "../aiUsage";
 import { analysisModel } from "@/lib/aiCost";
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
@@ -7,6 +7,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const openai = new OpenAI({
+  maxRetries: 0,
   apiKey: process.env.OPENAI_API_KEY,
 });
 
@@ -53,7 +54,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await openai.responses.create({
+    const event = { model: analysisModel, operation: "analysis", category: "environment",
+      references: 1 } as const;
+    const result = await providerCall(actor, event, () => openai.responses.create({
       model: analysisModel,
       instructions:
         "Eres un analista de locaciones y dirección de arte para fotografía editorial. " +
@@ -92,10 +95,9 @@ export async function POST(request: Request) {
           schema: environmentSchema,
         },
       },
-    });
+    }));
+    await recordUsage(actor, {...event, images:0, outcome:result.output_text ? "ok" : "failed"}, result);
 
-    await recordUsage(actor, { model: analysisModel, operation: "analysis", category: "environment",
-      references: 1, images: 0 }, result);
     if (!result.output_text) {
       return NextResponse.json(
         { error: "El análisis no devolvió una descripción." },

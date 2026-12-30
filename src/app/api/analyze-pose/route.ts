@@ -1,4 +1,4 @@
-import { analysisActor, recordUsage } from "../aiUsage";
+import { analysisActor, recordUsage, providerCall } from "../aiUsage";
 import { analysisModel } from "@/lib/aiCost";
 import { openAIProblem } from "@/lib/editorial";
 
@@ -9,6 +9,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const openai = new OpenAI({
+  maxRetries: 0,
   apiKey: process.env.OPENAI_API_KEY,
 });
 
@@ -55,7 +56,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await openai.responses.create({
+    const event = { model: analysisModel, operation: "analysis", category: "pose",
+      references: 1 } as const;
+    const result = await providerCall(actor, event, () => openai.responses.create({
       model: analysisModel,
       instructions:
         "Eres un analista de pose y dirección corporal para fotografía editorial. " +
@@ -102,14 +105,13 @@ export async function POST(request: Request) {
           schema: poseSchema,
         },
       },
-    });
+    }));
+    await recordUsage(actor, {...event, images:0, outcome:result.output_text ? "ok" : "failed"}, result);
 
     if (result.incomplete_details?.reason === "content_filter" ||
         result.output.some(item => item.type === "message" && item.content.some(part => part.type === "refusal"))) {
       return NextResponse.json({ error: "La IA rechazó el análisis. Prueba otra referencia o escribe la descripción manualmente." }, { status: 422 });
     }
-    await recordUsage(actor, { model: analysisModel, operation: "analysis", category: "pose",
-      references: 1, images: 0 }, result);
     if (!result.output_text) {
       return NextResponse.json(
         { error: "El análisis no devolvió una descripción." },

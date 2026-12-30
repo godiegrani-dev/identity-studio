@@ -13,7 +13,9 @@ export async function analysisActor(request: Request): Promise<Actor | null> {
   return !error && user ? { auth, userId: user.id } : null;
 }
 
-type Event = {
+export type Event = {
+  outcome?: "ok" | "failed" | "uncertain";
+  free?: boolean;
   model: string;
   operation: "scene" | "sheet" | "analysis" | "preview" | "preview_edit" | "preview_text";
   category?: string;
@@ -41,7 +43,8 @@ export async function recordUsage(actor: Actor, event: Event, result?: ProviderR
     image_input_tokens: usage?.input_tokens_details?.image_tokens,
     image_output_tokens: usage?.output_tokens_details?.image_tokens,
     cached_tokens: usage?.input_tokens_details?.cached_tokens,
-    estimated_usd: estimateUSD(event.model, usage, event.images, event.quality),
+    outcome: event.outcome ?? (event.images || ["analysis","preview_text"].includes(event.operation) ? "ok" : "failed"),
+    estimated_usd: event.free ? 0 : estimateUSD(event.model, usage, event.images, event.quality),
     price_version: priceVersion,
   };
   try {
@@ -55,5 +58,19 @@ export async function recordUsage(actor: Actor, event: Event, result?: ProviderR
     if (!response.ok && response.status !== 409) console.warn("ai_usage_unsaved", response.status, row);
   } catch {
     console.warn("ai_usage_unsaved", row);
+  }
+}
+
+// Start only at the provider boundary. Local validation and access probes are free.
+export async function providerCall<T>(actor: Actor, event: Omit<Event,"images">, run: () => PromiseLike<T>) {
+  try {
+    return await run();
+  } catch (error) {
+    const e = error as {status?:number; requestID?:string} | null;
+    const status = e?.status;
+    await recordUsage(actor, {...event, images:0, requestId:e?.requestID,
+      outcome: !status || status === 408 || status === 504 ? "uncertain" : "failed",
+      free: event.model.startsWith("fal-ai/") && !!status && status >= 500});
+    throw error;
   }
 }

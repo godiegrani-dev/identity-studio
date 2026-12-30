@@ -1,5 +1,5 @@
 import { imageModel } from "@/lib/aiCost";
-import { recordUsage } from "../aiUsage";
+import { recordUsage, providerCall } from "../aiUsage";
 import { generateLibraryPreview } from "../generateLibraryPreview";
 import { openAIProblem } from "@/lib/editorial";
 import { portraitOrder } from "@/lib/pairScene";
@@ -14,6 +14,7 @@ export const runtime = "nodejs";
 export const maxDuration = 180;
 
 const openai = new OpenAI({
+  maxRetries: 0,
   apiKey: process.env.OPENAI_API_KEY,
 });
 
@@ -77,6 +78,9 @@ if (
     if (pair && referenceUrls.length !== pair.firstCount + pair.secondCount + Number(!!body.spec.hasLocation))
       return NextResponse.json({error: "Faltan referencias para la escena de dos personas."}, {status: 400});
 
+    const actor = {auth,userId:user.id};
+    const event = { model:imageModel, operation:body.spec.kind === "sheet" ? "sheet" : "scene",
+      quality, people:pair ? 2 : 1, references:referenceUrls.length } as const;
     let result: Awaited<ReturnType<typeof openai.images.generate>>;
 
     if (referenceUrls.length > 0) {
@@ -180,7 +184,7 @@ if (
         })
       );
 
-      result = await openai.images.edit({
+      result = await providerCall(actor, event, () => openai.images.edit({
         model: imageModel,
         image: referenceFiles,
         prompt,
@@ -189,9 +193,9 @@ if (
         n: 1,
         output_format: "jpeg",
         output_compression: 75,
-      });
+      }));
     } else {
-      result = await openai.images.generate({
+      result = await providerCall(actor, event, () => openai.images.generate({
         model: imageModel,
         prompt,
         size: "1024x1536",
@@ -199,14 +203,10 @@ if (
         n: 1,
         output_format: "jpeg",
         output_compression: 75,
-      });
+      }));
     }
 
-    await recordUsage({auth, userId:user.id}, {
-      model: imageModel, operation: body.spec.kind === "sheet" ? "sheet" : "scene",
-      quality, people: pair ? 2 : 1, references: referenceUrls.length,
-      images: Number(!!result.data?.[0]?.b64_json),
-    }, result);
+    await recordUsage(actor, {...event, images:Number(!!result.data?.[0]?.b64_json)}, result);
     const image = result.data?.[0]?.b64_json;
 
     if (!image) {
