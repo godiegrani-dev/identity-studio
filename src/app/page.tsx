@@ -1,6 +1,8 @@
 
 "use client";
 
+import BodyPicker from "./BodyPicker";
+import {defaultBody,readBody} from "@/lib/bodySettings";
 import { sceneError } from "@/lib/sceneError";
 import { interactions } from "@/lib/pairScene";
 import { klingPortraits } from "@/lib/klingPair";
@@ -236,6 +238,8 @@ export default function Home() {
   const [savingEdits, setSavingEdits] = useState(false);
   const [editFace, setEditFace] = useState("");
   const [editHairEyes, setEditHairEyes] = useState("");
+  const [newBody,setNewBody] = useState(defaultBody);
+  const [editBody,setEditBody] = useState(defaultBody);
   const [editPhysique, setEditPhysique] = useState("");
   const [editDistinctiveFeatures, setEditDistinctiveFeatures] = useState("");
   const [editIdentityLock, setEditIdentityLock] = useState("");
@@ -739,6 +743,7 @@ async function approveSheetImage() {
       kind: "scene" as const,
       take,
       name: identity.name,
+      body: identity.profile_json?.body,
       visualDna: identity.profile_json?.visualDna,
       wardrobe: wardrobes.find(item => item.id === selectedWardrobeId),
       pose: selectedPose,
@@ -748,7 +753,7 @@ async function approveSheetImage() {
         firstId: identity.id, secondId: partner.id, firstSide, interaction,
         firstCount: paths.length, secondCount: secondPaths.length,
         second: {
-          name: partner.name, visualDna: partner.profile_json.visualDna,
+          name: partner.name, body: partner.profile_json.body, visualDna: partner.profile_json.visualDna,
           wardrobe: wardrobes.find(item => item.id === partnerWardrobe),
         },
       } : undefined,
@@ -1391,6 +1396,7 @@ async function saveIdentityEdits() {
     const updatedProfile = {
     ...selectedIdentity.profile_json,
     images: [...currentPaths, ...uploadedPaths],
+    body: editBody,
     visualDna: {
     ...selectedIdentity.profile_json?.visualDna,
     face: editFace,
@@ -1622,7 +1628,7 @@ async function deleteIdentity() {
 
       const profile: Profile = {
         images: uploadedPaths,
-        sheetBatch: { engine: engines.sheet, quality: engines.sheetQuality, drafts: {}, rejected: [], revision: crypto.randomUUID() },
+        sheetBatch: { body:newBody, engine: engines.sheet, quality: engines.sheetQuality, drafts: {}, rejected: [], revision: crypto.randomUUID() },
       };
       const { error: updateError } = await supabase
         .from("identities")
@@ -1641,6 +1647,7 @@ async function deleteIdentity() {
       setIdentities((previous) => [savedIdentity, ...previous]);
       references.forEach((reference) => URL.revokeObjectURL(reference.preview));
       setReferences([]);
+      setNewBody(defaultBody);
       setIdentityName("");
       changeProfile(savedIdentity);
       setAutoStart(savedIdentity.id);
@@ -2552,6 +2559,7 @@ const downloadIdentitySheet = async () => {
       setAnalysisError("");
       setAnalysisReady(false);
       setEditName(selectedIdentity.name);
+      setEditBody(readBody(selectedIdentity.profile_json.body));
       setEditFace(selectedIdentity.profile_json?.visualDna?.face ?? "");
       setEditHairEyes(
         selectedIdentity.profile_json?.visualDna?.hairEyes ?? ""
@@ -2641,6 +2649,8 @@ const downloadIdentitySheet = async () => {
   onChange={(event) => setEditPhysique(event.target.value)}
   placeholder="Descripción general de la silueta y proporciones..."
 />
+
+<BodyPicker value={editBody} onChange={setEditBody} disabled={savingEdits || analyzingIdentity} editing />
 
 <label htmlFor="dna-distinctive">Rasgos distintivos</label>
 <textarea
@@ -3046,6 +3056,7 @@ const downloadIdentitySheet = async () => {
               </div>
             </div>
 
+            <BodyPicker value={newBody} onChange={setNewBody} disabled={saving} />
             <EnginePicker value={engines.sheet} quality={engines.sheetQuality} onQuality={engines.setSheetQuality} ready={engines.ready} busy={saving} change={engines.setSheet} />
             <p className="description">Se usará saldo para el análisis con OpenAI y 8 tomas con {imageModels[engines.sheet]}.
               Al terminar cada revisión, las descartadas se regenerarán automáticamente con costo adicional.</p>

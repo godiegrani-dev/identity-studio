@@ -1,3 +1,4 @@
+import type { BodySettings } from "@/lib/bodySettings";
 import { SheetBlocked } from "@/lib/sheetRecovery";
 import type { OpenAIQuality } from "@/lib/openaiQuality";
 import { supabase } from "@/lib/supabase";
@@ -5,6 +6,7 @@ import type { ImageModel } from "@/lib/imageModels";
 import { generateWithFal, openAIHeaders } from "./ImageEngine";
 
 export type Profile = {
+  body?: BodySettings;
   scene?: string;
   pose?: string;
   images?: string[];
@@ -16,6 +18,7 @@ export type Profile = {
     identityLock?: string;
   };
   sheetBatch?: {
+    body?: BodySettings;
     engine: ImageModel;
     quality?: OpenAIQuality;
     drafts: Record<string, string>;
@@ -100,7 +103,9 @@ export async function extractDna(paths: string[]) {
 export async function renderView(identity: Identity, view: typeof sheetViews[number], engine: ImageModel, quality?: OpenAIQuality) {
     const paths = identity.profile_json.images?.slice(0, 4) ?? [];
     if (!paths.length) throw new Error("Faltan las fotos de referencia.");
-    const spec = { kind: "sheet" as const, viewId: view.id, visualDna: identity.profile_json.visualDna };
+    const spec = { kind: "sheet" as const, viewId: view.id,
+      body: view.id.startsWith("body-") ? identity.profile_json.sheetBatch?.body ?? identity.profile_json.body : undefined,
+      visualDna: identity.profile_json.visualDna };
     if (engine !== "openai") {
       return generateWithFal(engine, spec, identity.id, paths);
     }

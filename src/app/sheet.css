@@ -24,3 +24,8 @@
 .sheet-refs .sheet-grid img {aspect-ratio:1;object-fit:contain;}
 .sheet-refs label {display:block;margin:15px 0;font-size:14px;}
 .sheet-refs input[type=file] {display:block;max-width:100%;margin-top:8px;}
+.body-picker {margin:16px 0;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}
+.body-picker summary {cursor:pointer;font-weight:600;font-size:15px}
+.body-picker label {display:block;margin-top:12px}
+.body-picker select {display:block;width:100%;min-width:0;margin-top:5px}
+.body-picker .description {margin:12px 0 0}

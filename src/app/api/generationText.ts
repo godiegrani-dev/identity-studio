@@ -1,3 +1,4 @@
+import {bodyViewDirection,buildDirection} from "@/lib/bodySettings";
 import { expressionDirection, pairExpression } from "@/lib/expression";
 import { editorialDirection } from "@/lib/editorial";
 import { portraitOrder, sharedInteraction } from "@/lib/pairScene";
@@ -9,6 +10,7 @@ type Selection = { name: string; description?: string | null };
 type Person = {
   name: string;
   visualDna?: Profile["visualDna"];
+  body?: Profile["body"];
   wardrobe?: Selection;
   pose?: Selection;
 };
@@ -31,6 +33,7 @@ export type GenerationSpec = Scene | {
   kind: "sheet";
   viewId: string;
   visualDna?: Profile["visualDna"];
+  body?: Profile["body"];
 };
 
 const views = new Map([
@@ -50,18 +53,19 @@ export function buildText(spec: GenerationSpec, engine: ImageModel) {
   const direction = views.get(spec.viewId);
   if (!direction) return "";
   const view = { id: spec.viewId, prompt: direction };
+  const custom = view.id.startsWith("body-") && !!buildDirection(spec.body);
   const visualDna = spec.visualDna;
     const traits = [
       visualDna?.face && `Rostro: ${visualDna.face}`,
       visualDna?.hairEyes && `Cabello y ojos: ${visualDna.hairEyes}`,
-      view.id.startsWith("body-") && visualDna?.physique && `Constitución: ${visualDna.physique}`,
+      view.id.startsWith("body-") && !custom && visualDna?.physique && `Constitución: ${visualDna.physique}`,
       visualDna?.distinctiveFeatures &&
         `Rasgos distintivos: ${visualDna.distinctiveFeatures}`,
-      visualDna?.identityLock &&
+      !custom && visualDna?.identityLock &&
         `Conservación de identidad: ${visualDna.identityLock}`,
     ]
       .filter((value): value is string => !!value);
-    const budget = Math.floor((promptLimit(engine) - 850) / Math.max(traits.length, 1));
+    const budget = Math.floor((promptLimit(engine) - (view.id.startsWith("body-") ? 1150 : 850)) / Math.max(traits.length, 1));
     const identityDescription = traits.map(value => value.length > budget
       ? value.slice(0, budget - 1).trimEnd() + "…" : value).join("\n");
 
@@ -76,7 +80,7 @@ export function buildText(spec: GenerationSpec, engine: ImageModel) {
         ? `Additional visual identity description:\n${identityDescription}`
         : "",
       view.id.startsWith("body-")
-        ? "Show the natural proportions from head to feet in a plain long-sleeved shirt, straight trousers and shoes."
+        ? bodyViewDirection(spec.body)
         : "Studio headshot, face and shoulders visible, wearing a plain crew-neck shirt. Eye-level camera.",
     ]
       .filter(Boolean)
@@ -85,7 +89,9 @@ export function buildText(spec: GenerationSpec, engine: ImageModel) {
     return prompt;
 }
 
-function sceneText({name, visualDna, wardrobe, pose, environment, hasLocation, take}: Scene, engine: ImageModel) {
+function sceneText({name, body, visualDna, wardrobe, pose, environment, hasLocation, take}: Scene, engine: ImageModel) {
+  const target = buildDirection(body);
+  if (target) visualDna = {...visualDna,physique:undefined,identityLock:undefined};
   const expression = expressionDirection(pose, take);
   const limit = promptLimit(engine);
   const editorial = editorialDirection(wardrobe);
@@ -95,7 +101,7 @@ function sceneText({name, visualDna, wardrobe, pose, environment, hasLocation, t
       : "Use the selected location. Ignore backgrounds in identity and pose references. ";
 
   function compactPrompt() {
-    const intro = expression + "\n" + locationDirection + (editorial ? editorial + " Keep the selected pose natural and non-sexual. " : "") + "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.";
+    const intro = expression + "\n" + locationDirection + (editorial ? editorial + " Keep the selected pose natural and non-sexual. " : "") + "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture. Realistic anatomy, hands and balance. " + (target || "Preserve body proportions.");
     const details = [visualDna?.identityLock, visualDna?.face, visualDna?.hairEyes,
       visualDna?.physique, visualDna?.distinctiveFeatures].filter(Boolean).join(" ");
     const parts = [
@@ -127,9 +133,9 @@ function sceneText({name, visualDna, wardrobe, pose, environment, hasLocation, t
     "1. ABSOLUTE IDENTITY PRIORITY",
     `Subject identity: ${name}.`,
     "Preserve the established identity consistently across the entire image.",
-    "Do not redesign, beautify, reinterpret, or replace the subject's facial or bodily characteristics.",
+    target || "Do not redesign, beautify, reinterpret, or replace the subject's facial or bodily characteristics.",
     "Maintain natural facial geometry, eye shape and spacing, nose structure, lip shape, jawline, hairline, distinctive marks, and natural asymmetry wherever visible in the references.",
-    "Maintain established body proportions and natural anatomy. Clothing, pose, perspective, lighting, and environment must adapt to the subject rather than redefine the subject.",
+    target ? "Use the target build consistently in all poses. Fit the selected wardrobe to this build." : "Maintain established body proportions and natural anatomy. Clothing, pose, perspective, lighting, and environment must adapt to the subject rather than redefine the subject.",
     visualDna?.face
       ? `FACE IDENTITY: ${visualDna.face}`
       : "",
@@ -148,10 +154,12 @@ visualDna?.identityLock
   : "",
 "",
 "1A. ANATOMICAL CONSISTENCY LOCK — HIGH-FIDELITY BODY GEOMETRY",
+...(target ? [] : [
 "Preserve the established anatomical proportions of the subject across every pose, camera angle, wardrobe, and environment.",
 "TORSO AND SKELETAL PROPORTIONS: Maintain shoulder width, clavicle structure, ribcage proportions, torso length, natural waist position, pelvic structure, and the established waist-to-hip relationship.",
 "LOWER BODY ANATOMY: Preserve the established thigh proportions, inner-thigh spacing, outer-thigh contour, knee width and placement, patella structure, calf circumference, calf projection, ankle proportions, and leg-length ratios.",
 "LEG SILHOUETTE: Maintain the subject's established natural leg shape and proportions. Do not artificially increase thigh volume, quadriceps definition, calf size, or gluteal projection.",
+]),
 "JOINT AND MOVEMENT CONSISTENCY: Preserve anatomically plausible shoulder, elbow, wrist, hip, knee, and ankle articulation. Adapt joint positions naturally to the requested pose without changing the underlying anatomical proportions.",
 "POSE-DEPENDENT DEFORMATION: Allow realistic muscle, skin, and soft-tissue deformation caused by sitting, bending, walking, crossing the legs, or rotating the torso. Do not interpret temporary pose deformation as a permanent change in body structure.",
 "CAMERA AND PERSPECTIVE IMMUNITY: Do not artificially lengthen, shorten, widen, compress, or inflate body parts because of camera angle, lens perspective, framing, or foreshortening.",
@@ -212,14 +220,16 @@ function pairText(scene: Scene, engine: ImageModel) {
   function person(subject: Person, index: number, side: string, numbers: number[]) {
     const ref = kling ? "@Element" + index : "primary likeness Image " + numbers[0] +
       (numbers.length > 1 ? ", additional views " + numbers.slice(1).join(", ") : "");
+    const target = buildDirection(subject.body);
     const dna = subject.visualDna;
+    const physique = target ? undefined : dna?.physique;
     const traits = kling
-      ? [clip(dna?.face, 125), clip(dna?.hairEyes, 125), clip(dna?.distinctiveFeatures, 55), clip(dna?.physique, 35)].filter(Boolean).join(" ")
-      : [dna?.face,dna?.hairEyes,dna?.physique,dna?.distinctiveFeatures]
+      ? [clip(dna?.face, target ? 95 : 125), clip(dna?.hairEyes, target ? 70 : 125), clip(dna?.distinctiveFeatures, 55), clip(physique, 35)].filter(Boolean).join(" ")
+      : [dna?.face,dna?.hairEyes,physique,dna?.distinctiveFeatures]
         .map(t => clip(t, 380)).filter(Boolean).join(" ");
     const describe = (item: Selection | undefined) => item && [item.name,item.description].filter(Boolean).join(". ");
     return [
-      "Persona " + index + " (" + ref + "), viewer's " + side + ". " + traits,
+      "Persona " + index + " (" + ref + "), viewer's " + side + ". " + traits + " " + (target || "Match original build."),
       "Outfit: " + (clip(describe(subject.wardrobe), kling ? 205 : 1050) || "editorial styling"),
     ].join("\n");
   }
@@ -229,7 +239,7 @@ function pairText(scene: Scene, engine: ImageModel) {
     : kling ? "@Image1 matches @Element1. @Image2 matches @Element2. Faces only." : "";
   return [
     kling ? "Full-body photo of two adults, shoes visible. Match each face and hair to its own element. Never blend or swap features. Ignore reference outfits, poses and backgrounds." :
-    "One full-body photograph of exactly two adults. Image 1 and Image 2 show DIFFERENT people. Match both faces equally, keeping the original facial structure, hair color, age and build of each. Never average or swap faces. Ignore reference outfits, poses and backgrounds. Both faces clearly visible, shoes in frame, no collage.",
+    "One full-body photograph of exactly two adults. Image 1 and Image 2 show DIFFERENT people. Match both faces equally, keeping the original facial structure, hair color and age of each. Never average or swap faces. Ignore reference outfits, poses and backgrounds. Both faces clearly visible, shoes in frame, no collage.",
     editorialDirection(scene.wardrobe, pair.second.wardrobe),
     person(scene, 1, pair.firstSide, refs.first),
     person(pair.second, 2, pair.firstSide === "left" ? "right" : "left", refs.second),

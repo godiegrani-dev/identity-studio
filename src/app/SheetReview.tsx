@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import BodyPicker from "./BodyPicker";
+import {readBody} from "@/lib/bodySettings";
 import { supabase } from "@/lib/supabase";
 import { SheetBlocked, canContinue, selectedRefs } from "@/lib/sheetRecovery";
 import { imageModels } from "@/lib/imageModels";
@@ -20,6 +22,8 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
   const batch = profile.sheetBatch!;
   const approved = profile.visualSheet ?? {};
   const paths = { ...approved, ...batch.drafts };
+  const [body,setBody] = useState(()=>readBody(batch.body ?? profile.body));
+  const hasBody = Object.keys(paths).some(id=>id.startsWith("body-"));
   const remaining = sheetViews.filter(v => !paths[v.id]);
   const count = Object.keys(approved).length;
   const originals = profile.images ?? [];
@@ -104,7 +108,8 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
       const state = current.sheetBatch!;
       if (action === "manual") {
         if (!window.confirm("¿Salir del proceso automático? Se conservarán los originales y las tomas aprobadas. Se eliminarán las pendientes.")) return;
-        await commit({ ...current, sheetBatch: undefined });
+        await commit({ ...current, body:Object.keys(current.visualSheet ?? {}).some(id=>id.startsWith("body-"))
+          ? state.body ?? current.body : current.body, sheetBatch: undefined });
         if (Object.keys(state.drafts).length) await bucket.remove(Object.values(state.drafts));
         return;
       }
@@ -121,7 +126,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         } else rejected.push(id);
         const pending = Object.keys(drafts).filter(key => !rejected.includes(key));
         const done = !pending.length && !rejected.length;
-        await commit({ ...current, visualSheet,
+        await commit({ ...current, visualSheet, body:done ? state.body ?? current.body : current.body,
           sheetBatch: done ? undefined : { ...state, drafts, rejected } });
         setOpen("");
         if (done || pending.length) return;
@@ -147,7 +152,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         images = [...images,path];
         refs = [path];
       }
-      await commit({ ...current, images, sheetBatch: { ...round, drafts, rejected: [],
+      await commit({ ...current, images, sheetBatch: { ...round, body, drafts, rejected: [],
         references:refs, blockedStep:undefined } });
       setChoice(refs);
       setFile(undefined);
@@ -216,6 +221,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         <p>Mantén abierta la app. Puedes pausar después del paso actual.</p>
         <button type="button" onClick={() => { pause.current = true; setStatus("Pausando al terminar este paso…"); }}>Pausar</button>
       </> : <>
+        {!hasBody && <BodyPicker value={body} onChange={setBody} disabled={busyLabel} />}
         {blocked && <p role="alert" className="studio-message">El filtro de contenido detuvo «{blocked}». Cambia las referencias antes de continuar. Las tomas guardadas se conservan.</p>}
         <button type="button" className="text-button" aria-expanded={adjust}
           onClick={()=>setAdjust(!adjust)}>{adjust?"Ocultar referencias":"Revisar referencias"}</button>
