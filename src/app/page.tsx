@@ -16,6 +16,7 @@ import LibraryPreview from "./LibraryPreview";
 import LibraryGrid, { prepareCover, uploadCover, removeLibraryItem, type Library } from "./LibraryGrid";
 import { supabase } from "@/lib/supabase";
 
+import { studioAccess, studioPath } from "@/lib/openaiQuality";
 import { EnginePicker, generateWithFal, openAIHeaders, useImageEngines } from "./ImageEngine";
 import { sceneModels as imageModels, isFalModel, isGrok, comparisonPhotos, type SceneModel } from "@/lib/imageModels";
 
@@ -144,7 +145,8 @@ function useSceneGuide(guidePath: string) {
 
 export default function Home() {
   const router = useRouter();
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [access,setAccess]=useState(()=>studioAccess(false,null,""));
+  const {isAdmin,testing,canDownload}=access;
   const engines = useImageEngines(isAdmin);
   const sceneBusy = useRef(false);
   const sceneTakes = useRef(new Map<string, number>());
@@ -965,13 +967,13 @@ try {
       if (!active) return;
 
       if (error || !data.user) {
-        router.replace("/login");
+        router.replace(studioPath("/login",window.location.search));
         return;
       }
 
       setUserId(data.user.id);
       await supabase.rpc("studio_is_admin").then(({data:allowed}) => {
-        if (active) setIsAdmin(allowed === true);
+        if (active) setAccess(studioAccess(allowed===true,data.user.app_metadata?.premium_until,window.location.search));
       });
 
       const { data: rows, error: loadError } = await supabase
@@ -1196,6 +1198,7 @@ async function downloadGeneration(item: {
   createdAt: string;
 }) {
   try {
+    if (!canDownload) return;
     const response = await fetch(item.image);
 
     if (!response.ok) {
@@ -1729,11 +1732,12 @@ async function deleteIdentity() {
       return;
     }
 
-    router.replace("/login");
+    router.replace(studioPath("/login",window.location.search));
   }
 
 
 const downloadIdentitySheet = async () => {
+  if (!canDownload) return;
   const requiredViews = [
     "face-front",
     "face-left-three-quarter",
@@ -1870,6 +1874,12 @@ const downloadIdentitySheet = async () => {
 
       {loading ? <div className="studio-launch" role="status"><span className="brand-mark" aria-hidden="true">IS</span><h2>Identity Studio</h2>Cargando tu espacio…</div> : (
         <>
+          {testing && <aside className="basic-preview">
+            <div><strong>Vista de usuario básico</strong>
+              <span>Usas tu biblioteca real. Los cambios se guardan y generar consume saldo.</span>
+            </div>
+            <a href="/">Volver a administración</a>
+          </aside>}
           {current ? (
             <nav className="studio-nav" aria-label="Secciones">
               <a href="#inicio">← Inicio</a>
@@ -1911,7 +1921,10 @@ const downloadIdentitySheet = async () => {
                 })}
               </nav>
               <InstallGuide />
-              {isAdmin && <p><a href="/admin" style={{color:"inherit"}}>Panel de costos →</a></p>}
+              {isAdmin && <nav className="admin-links" aria-label="Administración">
+                <a href="/admin">Panel de costos →</a>
+                <a href="/?vista=basica" target="_blank" rel="noopener">Probar como usuario básico ↗</a>
+              </nav>}
             </section>
           )}
           {message && <p className="studio-message" role="status">{message}</p>}
@@ -2401,7 +2414,7 @@ const downloadIdentitySheet = async () => {
           />
 
           <p className="description">
-        {item.engine} · {new Date(item.createdAt).toLocaleString("es-MX")}
+        {isAdmin && item.engine+" · "}{new Date(item.createdAt).toLocaleString("es-MX")}
           </p>
 
         </div>
@@ -2410,7 +2423,7 @@ const downloadIdentitySheet = async () => {
   )}
 </div>
 
-    <button
+    {canDownload && <button
       type="button"
       onClick={() => {
                 const link = document.createElement("a");
@@ -2420,7 +2433,7 @@ const downloadIdentitySheet = async () => {
               }}
             >
               Descargar imagen
-            </button>
+            </button>}
           </div>
         )}
       </section>
@@ -2535,10 +2548,10 @@ const downloadIdentitySheet = async () => {
 
 
     <p className="description">
-      {item.engine} · {new Date(item.createdAt).toLocaleString("es-MX")}
+      {isAdmin && item.engine+" · "}{new Date(item.createdAt).toLocaleString("es-MX")}
     </p>
 
-<button
+{canDownload && <button
   type="button"
   onClick={() => void downloadGeneration(item)}
   style={{
@@ -2553,7 +2566,7 @@ const downloadIdentitySheet = async () => {
   }}
 >
   Descargar
-</button>
+</button>}
 
 
   </div>
@@ -2592,7 +2605,7 @@ const downloadIdentitySheet = async () => {
       setAutoStart("");
       if (next.profile_json.sheetBatch?.paused) setMessage("Avance guardado. Puedes retomar la ficha sin repetir las tomas guardadas.");
       else if (!next.profile_json.sheetBatch && Object.keys(next.profile_json.visualSheet ?? {}).length === 8) {
-        setMessage("Ficha completa. Tus 8 tomas están aprobadas y ya puedes descargar la lámina.");
+        setMessage(canDownload ? "Ficha completa. Tus 8 tomas están aprobadas y ya puedes descargar la lámina." : "Ficha completa. Tus 8 tomas están aprobadas y guardadas.");
       }
       setSelectedIdentity(next);
       setIdentities(items => items.map(item => item.id === next.id ? next : item));
@@ -2978,7 +2991,7 @@ const downloadIdentitySheet = async () => {
 <div className="studio-subsection">
   <h3>Lámina general de identidad</h3>
   <p className="description">
-    Reúne las ocho tomas aprobadas en una cuadrícula para consultar y descargar
+    Reúne las ocho tomas aprobadas en una cuadrícula para consultar{canDownload && " y descargar"}
     la ficha visual de esta identidad.
   </p>
 
@@ -3050,13 +3063,13 @@ const downloadIdentitySheet = async () => {
           La cuadrícula muestra las imágenes originales aprobadas, sin volver
           a generarlas ni modificar el ADN visual.
         </p>       
-<button
+{canDownload && <button
   type="button"
   className="button"
   onClick={downloadIdentitySheet}
 >
   Descargar ficha PNG
-</button>
+</button>}
       </>
     );
   })()}
@@ -3220,7 +3233,7 @@ const downloadIdentitySheet = async () => {
         }}
       />
 
-      <button
+      {canDownload && <button
         type="button"     
         onClick={() => {
           const item = generationHistory.find(
@@ -3245,7 +3258,7 @@ const downloadIdentitySheet = async () => {
         }}
       >
         Descargar imagen
-      </button>
+      </button>}
     </div>
   </div>
 )}

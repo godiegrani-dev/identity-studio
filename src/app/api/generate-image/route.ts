@@ -48,8 +48,10 @@ export async function POST(request: Request) {
     if (body?.action === "render-library") return generateLibraryPreview(body.item, {auth, userId:user.id});
     sheet = body?.spec?.kind === "sheet";
     const preview = process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development";
-    const allowOverride = preview && (await client.rpc("studio_is_admin")).data === true;
-    const quality = resolveQuality(allowOverride, body?.quality, body?.spec?.kind, user.app_metadata?.premium_until);
+    const requestedBasic=request.headers.get("x-studio-view")==="basic";
+    const admin=(preview || requestedBasic) && (await client.rpc("studio_is_admin")).data===true;
+    const allowOverride=preview && admin && !requestedBasic;
+    const quality = resolveQuality(allowOverride, body?.quality, body?.spec?.kind, admin && requestedBasic ? undefined : user.app_metadata?.premium_until);
     const prompt = buildText(body?.spec, "openai");
     if (!prompt) return NextResponse.json({error: "Revisa los datos de la imagen."}, {status: 400});
 

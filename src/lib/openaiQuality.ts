@@ -12,3 +12,17 @@ export function resolveQuality(
   // Only the trusted billing backend sets app_metadata.premium_until (ISO 8601).
   return typeof premiumUntil === "string" && Date.parse(premiumUntil) > now ? "high" : "medium";
 }
+
+// A preview can only reduce privileges. Never derive roles from the URL.
+export function studioAccess(admin:boolean, premiumUntil:unknown, search:string, now=Date.now()) {
+  const testing=admin && new URLSearchParams(search).get("vista")==="basica";
+  return {
+    testing,
+    isAdmin:admin && !testing,
+    canDownload:!testing && (admin || resolveQuality(false,undefined,"scene",premiumUntil,now)==="high"),
+  };
+}
+
+export function studioPath(path:"/"|"/login", search:string) {
+  return path+(new URLSearchParams(search).get("vista")==="basica"?"?vista=basica":"");
+}

@@ -17,3 +17,18 @@ for (const kind of ["scene","sheet"]) {
     assert.equal(resolveQuality(true,"invalid",kind,undefined),kind==="sheet"?"low":"medium");
   });
 }
+
+import {studioAccess,studioPath} from "../src/lib/openaiQuality.ts";
+test("basic preview hides admin tools and premium downloads without changing account",()=>{
+  const expiry="2027-01-01";
+  assert.deepEqual(studioAccess(true,expiry,"?vista=basica",now),{testing:true,isAdmin:false,canDownload:false});
+  assert.deepEqual(studioAccess(true,null,"",now),{testing:false,isAdmin:true,canDownload:true});
+  assert.equal(studioAccess(false,expiry,"?vista=basica",now).canDownload,true);
+  for (const search of ["?vista=admin","?vista=basica","?premium=1",""])
+    assert.deepEqual(studioAccess(false,null,search,now),{testing:false,isAdmin:false,canDownload:false});
+});
+test("only carry the known basic view through sign-in",()=>{
+  assert.equal(studioPath("/login","?vista=basica&next=elsewhere"),"/login?vista=basica");
+  assert.equal(studioPath("/","?vista=basica"),"/?vista=basica");
+  assert.equal(studioPath("/","?vista=admin"),"/");
+});

@@ -152,5 +152,7 @@ export async function openAIHeaders() {
   const session = await supabase?.auth.getSession();
   const token = session?.data.session?.access_token;
   if (!token) throw new Error("Inicia sesión para generar imágenes.");
-  return { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+  const headers:Record<string,string> = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+  if (new URLSearchParams(window.location.search).get("vista")==="basica") headers["X-Studio-View"]="basic";
+  return headers;
 }

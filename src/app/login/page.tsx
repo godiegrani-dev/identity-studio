@@ -3,6 +3,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { studioPath } from "@/lib/openaiQuality";
 import { supabase } from "@/lib/supabase";
 
 export default function LoginPage() {
@@ -50,7 +51,7 @@ export default function LoginPage() {
         }
 
         if (data.session) {
-          router.push("/");
+          router.push(studioPath("/",window.location.search));
           router.refresh();
         } else {
           // Supabase may conceal whether the address is already registered.
@@ -66,7 +67,7 @@ export default function LoginPage() {
 
         if (error) throw error;
 
-        router.push("/");
+        router.push(studioPath("/",window.location.search));
         router.refresh();
       }
     } catch (error) {
