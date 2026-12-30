@@ -1,3 +1,5 @@
+import { imageModel } from "@/lib/aiCost";
+import { recordUsage } from "../aiUsage";
 import { generateLibraryPreview } from "../generateLibraryPreview";
 import { openAIProblem } from "@/lib/editorial";
 import { portraitOrder } from "@/lib/pairScene";
@@ -39,7 +41,7 @@ export async function POST(request: Request) {
     // The access probe performs authentication only, never an OpenAI call.
     if (body?.action === "check-library")
       return NextResponse.json({ libraryReady: true }, {headers:{"Cache-Control":"private, no-store"}});
-    if (body?.action === "render-library") return generateLibraryPreview(body.item);
+    if (body?.action === "render-library") return generateLibraryPreview(body.item, {auth, userId:user.id});
     const preview = process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development";
     const quality = resolveQuality(preview, body?.quality, body?.spec?.kind, user.app_metadata?.premium_until);
     const prompt = buildText(body?.spec, "openai");
@@ -179,7 +181,7 @@ if (
       );
 
       result = await openai.images.edit({
-        model: "gpt-image-2.5-sunburst",
+        model: imageModel,
         image: referenceFiles,
         prompt,
         size: "1024x1536",
@@ -190,7 +192,7 @@ if (
       });
     } else {
       result = await openai.images.generate({
-        model: "gpt-image-2.5-sunburst",
+        model: imageModel,
         prompt,
         size: "1024x1536",
         quality,
@@ -200,6 +202,11 @@ if (
       });
     }
 
+    await recordUsage({auth, userId:user.id}, {
+      model: imageModel, operation: body.spec.kind === "sheet" ? "sheet" : "scene",
+      quality, people: pair ? 2 : 1, references: referenceUrls.length,
+      images: Number(!!result.data?.[0]?.b64_json),
+    }, result);
     const image = result.data?.[0]?.b64_json;
 
     if (!image) {

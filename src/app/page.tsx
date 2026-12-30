@@ -383,7 +383,7 @@ async function analyzeWardrobe() {
 
     const response = await fetch("/api/analyze-wardrobe", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await openAIHeaders(),
       body: JSON.stringify({ image: imageDataUrl }),
     });
 
@@ -439,7 +439,7 @@ async function analyzePose() {
 
     const response = await fetch("/api/analyze-pose", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await openAIHeaders(),
       body: JSON.stringify({ image: imageDataUrl }),
     });
 
@@ -497,7 +497,7 @@ async function analyzeEnvironment() {
 
     const response = await fetch("/api/analyze-environment", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await openAIHeaders(),
       body: JSON.stringify({ image: imageDataUrl }),
     });
 

@@ -63,7 +63,7 @@ export async function extractDna(paths: string[]) {
     const referenceImages = await signReferences(paths);
     const response = await fetch("/api/analyze-identity", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await openAIHeaders(),
       body: JSON.stringify({ referenceImages }),
     });
 

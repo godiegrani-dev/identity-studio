@@ -1,3 +1,5 @@
+import { analysisActor, recordUsage } from "../aiUsage";
+import { analysisModel } from "@/lib/aiCost";
 import { openAIProblem } from "@/lib/editorial";
 
 import OpenAI from "openai";
@@ -29,6 +31,8 @@ export async function POST(request: Request) {
       );
     }
 
+    const actor = await analysisActor(request);
+    if (!actor) return NextResponse.json({error:"Inicia sesión para analizar imágenes."}, {status:401});
     const body = await request.json();
     const imageDataUrl: unknown = body.image;
 
@@ -52,7 +56,7 @@ export async function POST(request: Request) {
     }
 
     const result = await openai.responses.create({
-      model: "gpt-4.1-mini",
+      model: analysisModel,
       instructions:
         "Eres un analista de pose y dirección corporal para fotografía editorial. " +
         "Describe únicamente elementos visibles en la imagen. Responde en español. " +
@@ -104,6 +108,8 @@ export async function POST(request: Request) {
         result.output.some(item => item.type === "message" && item.content.some(part => part.type === "refusal"))) {
       return NextResponse.json({ error: "La IA rechazó el análisis. Prueba otra referencia o escribe la descripción manualmente." }, { status: 422 });
     }
+    await recordUsage(actor, { model: analysisModel, operation: "analysis", category: "pose",
+      references: 1, images: 0 }, result);
     if (!result.output_text) {
       return NextResponse.json(
         { error: "El análisis no devolvió una descripción." },

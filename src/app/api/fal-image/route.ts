@@ -1,3 +1,4 @@
+import { recordUsage } from "../aiUsage";
 import { klingPairImages } from "@/lib/klingPair";
 import { buildText } from "../generationText";
 import { falFailure } from "@/lib/falFailure";
@@ -122,6 +123,12 @@ export async function POST(request: Request) {
     if (!result.ok) return falFailure(result, model, { environment: !!location });
     const output = await result.json().catch(() => null);
     const url = output?.images?.[0]?.url;
+    await recordUsage({auth, userId:user.id}, {
+      model: endpoints[model], operation: body.spec.kind === "sheet" ? "sheet" : "scene",
+      quality: "resolution" in input ? input.resolution : "1600x2400",
+      people: pair ? 2 : 1, references: paths.length + second.length + Number(!!location),
+      requestId: result.headers.get("x-fal-request-id"), images: Number(!!url),
+    });
     if (typeof url !== "string" || !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(url))
       return fail("fal.ai no devolvió una imagen válida. Revisa el historial antes de repetir.", 502);
 

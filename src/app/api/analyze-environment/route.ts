@@ -1,4 +1,5 @@
-
+import { analysisActor, recordUsage } from "../aiUsage";
+import { analysisModel } from "@/lib/aiCost";
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
 
@@ -28,6 +29,8 @@ export async function POST(request: Request) {
       );
     }
 
+    const actor = await analysisActor(request);
+    if (!actor) return NextResponse.json({error:"Inicia sesión para analizar imágenes."}, {status:401});
     const body = await request.json();
     const imageDataUrl: unknown = body.image;
 
@@ -51,7 +54,7 @@ export async function POST(request: Request) {
     }
 
     const result = await openai.responses.create({
-      model: "gpt-4.1-mini",
+      model: analysisModel,
       instructions:
         "Eres un analista de locaciones y dirección de arte para fotografía editorial. " +
         "Describe solo lo visible y no inventes detalles. Responde en español. " +
@@ -91,6 +94,8 @@ export async function POST(request: Request) {
       },
     });
 
+    await recordUsage(actor, { model: analysisModel, operation: "analysis", category: "environment",
+      references: 1, images: 0 }, result);
     if (!result.output_text) {
       return NextResponse.json(
         { error: "El análisis no devolvió una descripción." },
@@ -117,3 +122,4 @@ export async function POST(request: Request) {
     );
   }
 }
+

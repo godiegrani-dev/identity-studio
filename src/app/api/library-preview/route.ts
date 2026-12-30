@@ -41,7 +41,7 @@ async function generate(request: Request) {
     const {data:{user},error} = await client.auth.getUser(auth.slice(7));
     if (!user || error) return fail("Vuelve a iniciar sesión.", 401);
     const body = await request.json().catch(() => null);
-    return generateLibraryPreview(body);
+    return generateLibraryPreview(body, {auth, userId:user.id});
   } catch {
     return fail("No se pudo verificar el acceso al estudio.",502);
   }
