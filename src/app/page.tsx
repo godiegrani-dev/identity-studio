@@ -1,6 +1,7 @@
 
 "use client";
 
+import {resumeBatch,startReplacement} from "@/lib/sheetFlow";
 import BodyPicker from "./BodyPicker";
 import {defaultBody,readBody} from "@/lib/bodySettings";
 import { sceneError } from "@/lib/sceneError";
@@ -147,6 +148,7 @@ export default function Home() {
   const sceneBusy = useRef(false);
   const sceneTakes = useRef(new Map<string, number>());
   const [autoStart, setAutoStart] = useState("");
+  const launchingBatch=useRef(false);
   const [batchRunning, setBatchRunning] = useState(false);
   const creating = useRef(false);
   const sheetBusy = useRef<number | null>(null);
@@ -578,6 +580,35 @@ function changeProfile(identity: Identity | null) {
   setMessage("");
 }
 
+async function openAutomaticSheet() {
+  if (!supabase || !selectedIdentity || launchingBatch.current || batchRunning || sheetGenerating || sheetImage || editing) return;
+  const profile=selectedIdentity.profile_json;
+  const previous=profile.sheetBatch;
+  if (previous && !previous.paused) return;
+  launchingBatch.current=true;
+  setBatchRunning(true);
+  setMessage("");
+  try {
+    const batch=resumeBatch(profile,{engine:engines.sheet,quality:engines.sheetQuality});
+    const complete=sheetViews.every(v=>profile.visualSheet?.[v.id]);
+    const next={...profile,sheetBatch:complete && !batch.replacement ? startReplacement(batch) : batch};
+    let query=supabase.from("identities").update({profile_json:next}).eq("id",selectedIdentity.id);
+    query=previous ? query.eq("profile_json->sheetBatch->>revision",previous.revision)
+      : query.is("profile_json->sheetBatch",null);
+    const {data,error}=await query.select("id").single();
+    if (error || !data) throw Error();
+    const updated={...selectedIdentity,profile_json:next};
+    changeProfile(updated);
+    setIdentities(items=>items.map(item=>item.id===updated.id ? updated : item));
+    window.scrollTo(0,0);
+  } catch {
+    setMessage("No se pudo abrir la ficha automática. Recarga la identidad antes de intentarlo de nuevo.");
+  } finally {
+    launchingBatch.current=false;
+    setBatchRunning(false);
+  }
+}
+
 async function generateSheetImage() {
   const visit = profileVisit.current;
   if (!selectedIdentity) {
@@ -988,7 +1019,7 @@ if (wardrobesResult.error || posesResult.error || environmentsResult.error) {
       setSavedImages([]);
 
       if (!supabase || !selectedIdentity) return;
-      if (selectedIdentity.profile_json?.sheetBatch) {
+      if (selectedIdentity.profile_json?.sheetBatch && !selectedIdentity.profile_json.sheetBatch.paused) {
         setLoadingImages(false);
         return;
       }
@@ -1026,7 +1057,7 @@ if (wardrobesResult.error || posesResult.error || environmentsResult.error) {
     }
 
     loadPrivateImages();
-    if (!selectedIdentity?.profile_json?.sheetBatch) void loadSavedSheetImages(() => active);
+    if (!selectedIdentity?.profile_json?.sheetBatch || selectedIdentity.profile_json.sheetBatch.paused) void loadSavedSheetImages(() => active);
 
     return () => {
       active = false;
@@ -1523,7 +1554,10 @@ async function deleteIdentity() {
   setMessage("Eliminando identidad y fotografías...");
 
   try {
-    const paths = selectedIdentity.profile_json?.images ?? [];
+    const profile=selectedIdentity.profile_json;
+    const paths = [...new Set([...(profile.images ?? []),...Object.values(profile.visualSheet ?? {}),
+      ...Object.values(profile.sheetBatch?.drafts ?? {}),...Object.values(profile.sheetBatch?.replacement?.drafts ?? {}),
+      ...Object.values(profile.sheetBatch?.replacement?.accepted ?? {})])].filter(path=>path.startsWith(userId+"/"+selectedIdentity.id+"/"));
 
     for (let i = 0; i < paths.length; i += 100) {
       const batch = paths.slice(i, i + 100);
@@ -2540,21 +2574,29 @@ const downloadIdentitySheet = async () => {
             {new Date(selectedIdentity.created_at).toLocaleDateString("es-MX")}
           </p>
 
-{selectedIdentity.profile_json?.sheetBatch ? (
-  <SheetReview key={selectedIdentity.id} identity={selectedIdentity} userId={userId}
+{selectedIdentity.profile_json?.sheetBatch && !selectedIdentity.profile_json.sheetBatch.paused ? (
+  <SheetReview key={selectedIdentity.id + (selectedIdentity.profile_json.sheetBatch.replacement ? "-body" : "-all")} identity={selectedIdentity} userId={userId}
     autoStart={autoStart === selectedIdentity.id} busyChanged={setBatchRunning}
     saved={next => {
-      if (!next.profile_json.sheetBatch && Object.keys(next.profile_json.visualSheet ?? {}).length === 8) {
+      setAutoStart("");
+      if (next.profile_json.sheetBatch?.paused) setMessage("Avance guardado. Puedes retomar la ficha sin repetir las tomas guardadas.");
+      else if (!next.profile_json.sheetBatch && Object.keys(next.profile_json.visualSheet ?? {}).length === 8) {
         setMessage("Ficha completa. Tus 8 tomas están aprobadas y ya puedes descargar la lámina.");
       }
       setSelectedIdentity(next);
       setIdentities(items => items.map(item => item.id === next.id ? next : item));
     }} />
 ) : <>
+{!editing && <button type="button" disabled={batchRunning || sheetGenerating || !!sheetImage || savingEdits || analyzingIdentity}
+  onClick={openAutomaticSheet}>
+  {selectedIdentity.profile_json.sheetBatch?.replacement ? "Retomar ajuste corporal" :
+    sheetViews.every(v=>selectedIdentity.profile_json.visualSheet?.[v.id]) ? "Ajustar proporciones del cuerpo" :
+    "Retomar proceso automático"}
+</button>}
 <div className="identity-actions">
   <button
     type="button"
-    disabled={analyzingIdentity || savingEdits}
+    disabled={analyzingIdentity || savingEdits || batchRunning}
     onClick={() => {
       setAnalysisError("");
       setAnalysisReady(false);
@@ -2700,7 +2742,7 @@ const downloadIdentitySheet = async () => {
 
     <button
       type="button"
-      disabled={analyzingIdentity || savingEdits}
+      disabled={analyzingIdentity || savingEdits || batchRunning}
       onClick={() => {
         setEditing(false);
         setExtraReferences([]);
@@ -2715,7 +2757,7 @@ const downloadIdentitySheet = async () => {
 <button
   type="button"
   className="delete-identity-button"
-  disabled={analyzingIdentity || savingEdits}
+  disabled={analyzingIdentity || savingEdits || batchRunning}
   onClick={deleteIdentity}
 >
   Eliminar identidad
@@ -2748,6 +2790,7 @@ const downloadIdentitySheet = async () => {
                   className="remove-reference"
                   aria-label="Eliminar fotografía"
                   title="Eliminar fotografía"
+                  disabled={batchRunning}
                   onClick={() => deleteReference(image.path)}
                   >
                   ×
@@ -2765,6 +2808,7 @@ const downloadIdentitySheet = async () => {
 
 <details className="studio-subsection">
   <summary style={{cursor:"pointer", paddingBlock:12}}>Generar una toma manualmente</summary>
+  {selectedIdentity.profile_json.sheetBatch?.replacement && <p>Termina o cancela el ajuste corporal antes de cambiar tomas individuales.</p>}
   <EnginePicker value={engines.sheet} quality={engines.sheetQuality} onQuality={engines.setSheetQuality} ready={engines.ready} busy={sheetGenerating || !!sheetImage}
     change={model => { engines.setSheet(model); setSheetError(""); }} />
   <label htmlFor="sheet-view">Toma que deseas generar</label>
@@ -2785,7 +2829,7 @@ const downloadIdentitySheet = async () => {
     type="button"
     className="button"
     onClick={generateSheetImage}
-    disabled={engines.ready === null || sheetGenerating || loadingImages || savedImages.length === 0}
+    disabled={batchRunning || !!selectedIdentity.profile_json.sheetBatch?.replacement || engines.ready === null || sheetGenerating || loadingImages || savedImages.length === 0}
   >
     {sheetGenerating ? "Generando toma..." : "Generar toma"}
   </button>
@@ -2889,6 +2933,7 @@ const downloadIdentitySheet = async () => {
               type="button"
               onClick={() => deleteSavedSheetImage(item.view)}
               title="Eliminar esta toma"
+              disabled={batchRunning || !!selectedIdentity.profile_json.sheetBatch?.replacement}
               aria-label={`Eliminar toma ${item.view}`}
               style={{
                 position: "absolute",

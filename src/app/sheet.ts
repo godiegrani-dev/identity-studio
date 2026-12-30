@@ -29,6 +29,13 @@ export type Profile = {
     blockedStep?: string;
     cooldown?: {until:number; suggested:boolean};
     paced?: boolean;
+    paused?: boolean;
+    replacement?: {
+      drafts: Record<string,string>;
+      rejected: string[];
+      body?: BodySettings;
+      accepted: Record<string,string>;
+    };
   };
   visualSheet?: Record<string, string>;
 };

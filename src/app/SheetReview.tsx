@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {approvedForReview,cancelReplacement,reviewShot,startReplacement} from "@/lib/sheetFlow";
 import BodyPicker from "./BodyPicker";
 import {readBody} from "@/lib/bodySettings";
 import { supabase } from "@/lib/supabase";
@@ -21,12 +22,15 @@ type Props = {
 export default function SheetReview({ identity, userId, autoStart, saved, busyChanged }: Props) {
   const profile = identity.profile_json;
   const batch = profile.sheetBatch!;
-  const approved = profile.visualSheet ?? {};
+  const replacing = !!batch.replacement;
+  const views = replacing ? sheetViews.filter(v=>v.id.startsWith("body-")) : sheetViews;
+  const total = views.length;
+  const approved = approvedForReview(profile);
   const paths = { ...approved, ...batch.drafts };
   const [body,setBody] = useState(()=>readBody(batch.body ?? profile.body));
   const hasBody = Object.keys(paths).some(id=>id.startsWith("body-"));
-  const remaining = sheetViews.filter(v => !paths[v.id]);
-  const count = Object.keys(approved).length;
+  const remaining = views.filter(v => !paths[v.id]);
+  const count = views.filter(v=>approved[v.id]).length;
   const originals = profile.images ?? [];
   const currentRefs = selectedRefs(originals,batch.references);
   const [choice,setChoice] = useState(currentRefs);
@@ -71,7 +75,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
   const pause = useRef(false);
   const version = useRef(profile);
   const busyLabel = status !== "";
-  const pathKey = JSON.stringify(sheetViews.map(v => paths[v.id] || ""));
+  const pathKey = JSON.stringify(views.map(v => paths[v.id] || ""));
   const view = sheetViews.find(v => v.id === open);
 
   useEffect(() => {
@@ -108,7 +112,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
     saved({ ...identity, profile_json: updated });
   }
 
-  async function run(action?: { id: string; accept: boolean } | "manual") {
+  async function run(action?: { id: string; accept: boolean } | "manual" | "replace" | "cancel") {
     if (busy.current || !supabase || !version.current.sheetBatch) return;
     if (!action && (!canRun || remainingSeconds(until)>0)) return;
     busy.current = true;
@@ -121,35 +125,37 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
       let current = version.current;
       const state = current.sheetBatch!;
       if (action === "manual") {
-        if (!window.confirm("¿Salir del proceso automático? Se conservarán los originales y las tomas aprobadas. Se eliminarán las pendientes.")) return;
-        await commit({ ...current, body:Object.keys(current.visualSheet ?? {}).some(id=>id.startsWith("body-"))
-          ? state.body ?? current.body : current.body, sheetBatch: undefined });
-        if (Object.keys(state.drafts).length) await bucket.remove(Object.values(state.drafts));
+        await commit({...current,sheetBatch:{...state,body,paused:true}});
+        return;
+      }
+      if (action === "replace") {
+        await commit({...current,sheetBatch:startReplacement(state)});
+        return;
+      }
+      if (action === "cancel") {
+        if (!window.confirm("¿Cancelar el ajuste? Se conservarán las tomas anteriores y se eliminarán solo las nuevas de este ajuste.")) return;
+        await commit(cancelReplacement(current));
+        const discard=[...Object.values(state.drafts),...Object.values(state.replacement!.accepted)];
+        const temporary=discard.filter(path=>path.startsWith(userId+"/"+identity.id+"/visual-sheet/"));
+        if (temporary.length) await bucket.remove(temporary);
         return;
       }
       if (action) {
-        const { id, accept } = action;
-        const path = state.drafts[id];
-        if (!path || state.rejected.includes(id)) return;
-        const drafts = { ...state.drafts };
-        const visualSheet = { ...current.visualSheet };
-        const rejected = [...state.rejected];
-        if (accept) {
-          visualSheet[id] = path;
-          delete drafts[id];
-        } else rejected.push(id);
-        const pending = Object.keys(drafts).filter(key => !rejected.includes(key));
-        const done = !pending.length && !rejected.length;
-        await commit({ ...current, visualSheet, body:done ? state.body ?? current.body : current.body,
-          sheetBatch: done ? undefined : { ...state, drafts, rejected } });
+        const {next,retry,retired}=reviewShot(current,action.id,action.accept);
+        await commit(next);
         setOpen("");
-        if (done || pending.length) return;
-        current = version.current;
+        if (retired.length) {
+          const keep=new Set([...Object.values(next.visualSheet ?? {}),...(next.images ?? []),...Object.values(next.sheetBatch?.drafts ?? {})]);
+          const obsolete=retired.filter(path=>!keep.has(path) && path.startsWith(userId+"/"+identity.id+"/visual-sheet/"));
+          if (obsolete.length) await bucket.remove(obsolete);
+        }
+        if (!retry) return;
+        current=version.current;
       }
 
       const round = current.sheetBatch!;
       const rejected = round.rejected;
-      const missing = sheetViews.filter(v => !current.visualSheet?.[v.id] && !round.drafts[v.id]);
+      const missing = views.filter(v => !approvedForReview(current)[v.id] && !round.drafts[v.id]);
       if (!missing.length && Object.keys(round.drafts).some(id => !rejected.includes(id))) return;
       // Claim the round before making any paid calls, including after a reload.
       const drafts = { ...round.drafts };
@@ -180,10 +186,10 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         await commit({ ...version.current, visualDna });
       }
       let nextStart = 0;
-      for (const v of sheetViews) {
+      for (const v of views) {
         current = version.current;
         if (pause.current) break;
-        if (current.visualSheet?.[v.id] || current.sheetBatch!.drafts[v.id]) continue;
+        if (approvedForReview(current)[v.id] || current.sheetBatch!.drafts[v.id]) continue;
         // Slow down only batches that actually hit an OpenAI rate limit.
         if (round.paced && round.engine === "openai") {
           while (!pause.current && remainingSeconds(nextStart)>0) {
@@ -216,7 +222,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
       }
       if (e instanceof SheetBlocked && version.current.sheetBatch) {
         const step = e.step === "Toma de la ficha"
-          ? sheetViews.find(v=>!version.current.visualSheet?.[v.id] && !version.current.sheetBatch?.drafts[v.id])?.label ?? e.step : e.step;
+          ? views.find(v=>!approvedForReview(version.current)[v.id] && !version.current.sheetBatch?.drafts[v.id])?.label ?? e.step : e.step;
         setBlocked(step);
         setAdjust(true);
         const latest = version.current;
@@ -241,17 +247,18 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
   useEffect(()=>{pause.current=false; return ()=>{pause.current=true;};},[]);
   const ready = !remaining.length;
   const rejectedCount = batch.rejected.length;
-  const needsRetry = ready && count + rejectedCount === sheetViews.length;
+  const needsRetry = ready && count + rejectedCount === total;
   const decision = (id: string) => approved[id] ? "Aprobada" :
     batch.rejected.includes(id) ? "Descartada" : "Por revisar";
   const notice = error && <p className="studio-message" role="alert">{error}</p>;
   return <div className="sheet-review">
-    <h3>Ficha visual · {imageModels[batch.engine]}</h3>
-    <p role="status">{status || (ready ? `${count} aprobadas · ${rejectedCount} descartadas · ${8-count-rejectedCount} por revisar` : blocked || seconds ? "Ficha en pausa" : "Proceso pendiente")}</p>
+    <h3>{replacing ? "Ajustar proporciones" : "Ficha visual"} · {imageModels[batch.engine]}</h3>
+    <p role="status">{status || (ready ? `${count} aprobadas · ${rejectedCount} descartadas · ${total-count-rejectedCount} por revisar` : blocked || seconds ? "Ficha en pausa" : "Proceso pendiente")}</p>
+    {replacing && <p>Solo se generan las tres vistas de cuerpo. La ficha anterior se conserva hasta que apruebes las tres.</p>}
     {!open && notice}
     {!ready || needsRetry ? <>
-      <progress max={8} value={8-remaining.length-rejectedCount} />
-      <p>{8-remaining.length-rejectedCount} de 8 tomas guardadas</p>
+      <progress max={total} value={total-remaining.length-rejectedCount} />
+      <p>{total-remaining.length-rejectedCount} de {total} tomas guardadas</p>
       {busyLabel ? <>
         <p>Mantén abierta la app. Puedes pausar después del paso actual.</p>
         <button type="button" onClick={() => { pause.current = true; setStatus("Pausando al terminar este paso…"); }}>Pausar</button>
@@ -261,7 +268,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
             : "Terminó la espera. Pulsa Continuar cuando quieras."}
           {" "}Siguiente toma · {remaining[0]?.label}. Solo se generarán las pendientes.
         </p>}
-        {!hasBody && <BodyPicker value={body} onChange={setBody} disabled={busyLabel} />}
+        {!hasBody && <BodyPicker expanded={replacing} value={body} onChange={setBody} disabled={busyLabel} />}
         {blocked && <p role="alert" className="studio-message">El filtro de contenido detuvo «{blocked}». Cambia las referencias antes de continuar. Las tomas guardadas se conservan.</p>}
         <button type="button" className="text-button" aria-expanded={adjust}
           onClick={()=>setAdjust(!adjust)}>{adjust?"Ocultar referencias":"Revisar referencias"}</button>
@@ -279,22 +286,27 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
           </label>}
         </div>}
         {file && <button type="button" className="text-button" onClick={()=>{setFile(undefined);setAdjust(false);}}>Quitar foto nueva · {file.name}</button>}
+        {!canRun && !blocked && !adjust && <p>Abre «Revisar referencias» para seleccionar o añadir una foto.</p>}
         <p>{profile.visualDna?"Análisis guardado. No se repetirá.":"El análisis usará saldo."}</p>
-        <button type="button" disabled={!canRun || seconds>0} onClick={() => run()}>Continuar · {remaining.length+rejectedCount} tomas con saldo</button>
+        <button type="button" disabled={!canRun || seconds>0} onClick={() => run()}>{replacing && !hasBody ? "Generar" : "Continuar"} · {remaining.length+rejectedCount} tomas con saldo</button>
       </>}
     </> : <>
       <p>Abre cada toma para revisarla. Al terminar, se regenerarán solo las descartadas con cargo a tu saldo.</p>
       <div className="sheet-grid">
-        {sheetViews.map(v => <button key={v.id} type="button" disabled={busyLabel || !urls[paths[v.id]]}
+        {views.map(v => <button key={v.id} type="button" disabled={busyLabel || !urls[paths[v.id]]}
           onClick={() => setOpen(v.id)}>
           {urls[paths[v.id]] && <img src={urls[paths[v.id]]} alt="" onError={() => setError("Actualiza las miniaturas para volver a ver las fotos.")} />}
           <strong>{v.label}</strong><span>{decision(v.id)}</span>
         </button>)}
       </div>
-      {(!Object.values(paths).every(path => urls[path]) || error) &&
+      {(!views.every(v => urls[paths[v.id]]) || error) &&
         <button type="button" disabled={busyLabel} onClick={() => {setError(""); setRefresh(n => n+1);}}>Actualizar miniaturas</button>}
     </>}
-    {!busyLabel && <button type="button" className="text-button" onClick={() => run("manual")}>Salir del proceso automático</button>}
+    {!busyLabel && !open && <>
+      {ready && !replacing && <button type="button" onClick={()=>run("replace")}>Ajustar proporciones del cuerpo</button>}
+      {replacing && <button type="button" className="text-button" onClick={()=>run("cancel")}>Cancelar ajuste y conservar las anteriores</button>}
+      <button type="button" className="text-button" onClick={() => run("manual")}>Salir y guardar avance</button>
+    </>}
     <dialog ref={dialog} aria-labelledby="shot-title" onClose={() => setOpen("")}>
       {view && <>
         <h3 id="shot-title">{view.label}</h3>

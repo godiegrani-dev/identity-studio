@@ -1,8 +1,8 @@
 import {builds, strengths, outfits, type BodySettings} from "@/lib/bodySettings";
 
-type Props = {value:BodySettings; onChange:(value:BodySettings)=>void; disabled:boolean; editing?:boolean};
+type Props = {value:BodySettings; onChange:(value:BodySettings)=>void; disabled:boolean; editing?:boolean; expanded?:boolean};
 
-export default function BodyPicker({value,onChange,disabled,editing}:Props) {
+export default function BodyPicker({value,onChange,disabled,editing,expanded}:Props) {
   function field(key:keyof BodySettings,label:string,choices:Record<string,string>) {
     return <label>{label}
       <select disabled={disabled} value={value[key]} onChange={e=>onChange({...value,[key]:e.target.value})}>
@@ -10,7 +10,7 @@ export default function BodyPicker({value,onChange,disabled,editing}:Props) {
       </select>
     </label>;
   }
-  return <details className="body-picker">
+  return <details className="body-picker" open={expanded}>
     <summary>Personalizar complexión · {builds[value.build]}</summary>
     {field("build","Complexión",builds)}
     {value.build!=="original" && field("strength","Intensidad",strengths)}
