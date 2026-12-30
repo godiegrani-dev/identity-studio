@@ -135,24 +135,31 @@ export async function POST(request: Request) {
       people: pair ? 2 : 1, references: paths.length + second.length + Number(!!location),
       images:0, outcome:"failed",
     };
+    const started=performance.now();
     const result = await providerCall(actor, event, () => fetch(`https://fal.run/${endpoints[model]}`, {
       method: "POST", cache: "no-store", redirect: "error",
       headers: { Authorization: `Key ${key}`, "Content-Type": "application/json", "X-Fal-Store-IO": "0" },
       body: JSON.stringify(input), signal: AbortSignal.timeout(160000),
     }));
     event.requestId = result.headers.get("x-fal-request-id");
+    event.category="response";
     try {
       if (!result.ok) {
         event.free = result.status >= 500;
-        return falFailure(result, model, { environment: !!location });
+        return await falFailure(result, model, { environment: !!location },category=>{
+          event.category=category;
+          event.elapsedMs=Math.round(performance.now()-started);
+        });
       }
       const output = await result.json().catch(() => null);
+      event.elapsedMs=Math.round(performance.now()-started);
       const url = output?.images?.[0]?.url;
       event.images = Number(!!url);
       if (typeof url !== "string" || !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(url))
         return fail("fal.ai no devolvió una imagen válida. Revisa el historial antes de repetir.", 502);
 
       // Keep the JSON response below the serverless payload limit and match sheet storage.
+      event.category="decode";
       const image = Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
       // Stream larger Kling JPEGs unchanged rather than reducing resolution to fit JSON.
       if (model === "kling" && image[0] === 255 && image[1] === 216 && image.length > 3000000) {
@@ -170,6 +177,7 @@ export async function POST(request: Request) {
       event.outcome = "ok";
       return Response.json({ image: `data:image/jpeg;base64,${jpeg.toString("base64")}` });
     } finally {
+      if(event.outcome==="ok") event.category="ok";
       await recordUsage(actor,event);
     }
   } catch {

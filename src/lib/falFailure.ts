@@ -10,7 +10,7 @@ const settings = {
 };
 
 // Never echo provider text, inputs, signed URLs or arbitrary field names.
-export async function falFailure(response: Response, model: FalModel, guides: Guides) {
+export async function falFailure(response: Response, model: FalModel, guides: Guides, onCategory?: (category:string)=>void) {
   const raw = await response.text();
   let error;
   try { error = JSON.parse(raw); } catch { error = raw; }
@@ -37,6 +37,7 @@ export async function falFailure(response: Response, model: FalModel, guides: Gu
   const requestId = typeof id === "string" && /^[a-zA-Z0-9_-]{6,80}$/.test(id) ? id : "";
   const status = response.status;
   const report = (category: string, message: string, code = 502) => {
+    onCategory?.(category);
     console.warn("fal.ai", { model, status, category, requestId });
     const suffix = requestId ? " ID " + requestId : "";
     return Response.json({ category, requestId, error: `${message} (fal.ai ${status} · ${model})${suffix}` },

@@ -38,9 +38,12 @@ export async function POST(request: Request) {
       month_back:month, source:source ?? null, balance:balance ?? null,
     });
     if (error || !data) return reply(null, status===401 || error?.code==="42501" ? 403 : 503);
-    const [live,diagnostics] = await Promise.all([falBalance(),
-      client.rpc("studio_grok_attempts",{month_back:month})]);
-    data.grok=diagnostics.error ? null : diagnostics.data;
+    const [live,...diagnostics] = await Promise.all([falBalance(),
+      ...["openai","fal","xai"].map(async provider=>{
+        const result=await client.rpc("studio_image_attempts",{month_back:month,source:provider});
+        return [provider,result.error ? null : result.data] as const;
+      })] as const);
+    data.attempts=Object.fromEntries(diagnostics);
     if (live !== null) data.funds.fal = {at:new Date().toISOString(), balance:live, live:true, pending:0};
     return reply(data);
   } catch { return reply(null,503); }

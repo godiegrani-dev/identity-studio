@@ -5,9 +5,9 @@ export type Row = {
   uncertain:number; pending:number; cost:number;
 };
 export type Report = {
-  grok?:Array<{id:string;at:string;model:string;refs:number;people:number;
+  attempts?:Record<Provider,Array<{operation:string;quality:string|null;id:string;at:string;model:string;refs:number;people:number;
     category:string|null;outcome:string|null;status:number|null;ms:number|null;
-    cost:number|null;ticks:number|null}>|null;
+    cost:number|null;ticks:number|null}>|null>;
   today:string; start:string; rows:Row[];
   funds:Partial<Record<Provider,{at:string; balance:number; pending:number; live?:boolean}>>;
 };
@@ -36,10 +36,10 @@ export function sceneCosts(rows:Row[], provider:Provider, balance?:number) {
     groups.get(key)!.push(row);
   }
   return Array.from(groups.values()).map(group=>{
-    const {images,cost,pending} = totals(group);
-    const mean = images && !pending && cost>0 ? cost/images : null;
+    const {images,cost,pending,calls,failed,uncertain} = totals(group);
+    const mean = images && !pending ? cost/images : null;
     const remaining = mean && balance!==undefined ? Math.max(0,Math.floor(balance/mean + 1e-9)) : null;
     const {model,quality,people} = group[0];
-    return {model,quality,people,images,mean,remaining};
+    return {model,quality,people,images,mean,remaining,calls,failed,uncertain,pending,cost};
   });
 }

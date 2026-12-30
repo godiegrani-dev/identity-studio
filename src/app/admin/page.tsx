@@ -4,7 +4,10 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {supabase} from "@/lib/supabase";
 import {sceneCosts,totals,type Report,type Provider} from "@/lib/costReport";
 import "./costs.css";
-import {reasons,type Reason} from "@/lib/grokDiagnostics";
+import {reasons as sharedReasons} from "@/lib/grokDiagnostics";
+import {additionalReasons} from "@/lib/providerDiagnostics";
+const reasons={...sharedReasons,...additionalReasons};
+type Reason=keyof typeof reasons;
 
 const usd = (n:number) => n.toLocaleString("es-MX", {style:"currency", currency:"USD", maximumFractionDigits:4});
 const providers = {openai:"OpenAI",fal:"fal.ai",xai:"Grok · xAI"};
@@ -106,35 +109,39 @@ export default function Costs() {
           <div className="cost-line cost-rule"><span>Gasto del mes</span><b>{usd(sum.cost)}</b></div>
           {scenes.map(s=><div key={s.model+s.quality+s.people} className="cost-rule">
             <div className="cost-line"><b>{names[s.model]??s.model} · {quality[s.quality??""]??s.quality}</b>
-            <span>{s.mean?usd(s.mean)+" / foto":"Costo pendiente"}</span></div>
-            <p>{s.people===2?"Dos personas":"Una persona"} · {s.images} fotos{ s.remaining!==null && <> · <b>≈ {s.remaining} más</b></>}</p>
+            <span>{s.mean!==null?usd(s.mean)+" / foto":s.images?"Costo pendiente":"Sin fotos"}</span></div>
+            <p>{s.people===2?"Dos personas":"Una persona"} · {s.images} de {s.calls} intentos con foto{ s.remaining!==null && <> · <b>≈ {s.remaining} más</b></>}</p>
+            <p>{usd(s.cost)} conocidos · {s.failed} fallos · {s.uncertain} sin confirmar · {s.pending} costos pendientes</p>
           </div>)}
         </article>;
       })}
       </section>
-      <article>
+      <p>El costo por foto de escena divide el gasto de todos los intentos, incluidos los fallidos, entre las fotos generadas. Se calcula cuando se conocen todos los costos del grupo.</p>
+      {(["openai","fal","xai"] as const).map(provider=>{
+        const attempts=report.attempts?.[provider];
+        return <article key={provider}>
         <details>
-          <summary>Diagnóstico de Grok · {report.grok?.length ?? "—"} intentos</summary>
-          {!report.grok ? <p role="alert">No se pudo consultar el diagnóstico.</p> :
-          !report.grok.length ? <p>No hay intentos en el mes seleccionado.</p> : <>
-            <p>Últimos 50 intentos de tu cuenta en el mes seleccionado · Hora de CDMX. Un cargo pendiente puede ser cero o tener costo. Confírmalo en xAI.</p>
-            {report.grok.map(row=>{
-              const reason=row.category && Object.hasOwn(reasons,row.category) ? reasons[row.category as Reason] :
-                row.outcome==="ok" ? reasons.ok : row.outcome==="failed" ? "Fallo sin causa registrada" : "Resultado desconocido";
-              const charge=row.ticks!=null ? usd(row.ticks/1e10)+" reportado por xAI" :
+          <summary>Diagnóstico de {providers[provider]} · {attempts?.length ?? "—"} intentos recientes</summary>
+          {!attempts ? <p role="alert">No se pudo consultar el diagnóstico.</p> :
+          !attempts.length ? <p>No hay intentos en el mes seleccionado.</p> : <>
+            <p>Últimos 50 intentos de tu cuenta en el mes seleccionado · Hora de CDMX. Un cargo pendiente puede ser cero o tener costo. Confírmalo con el proveedor.</p>
+            {attempts.map(row=>{
+              const reason=row.outcome==="ok" ? reasons.ok : row.category && Object.hasOwn(reasons,row.category) ? reasons[row.category as Reason] :
+                row.outcome==="failed" ? "Fallo sin causa registrada" : "Resultado desconocido";
+              const charge=provider==="xai" && row.ticks!=null ? usd(row.ticks/1e10)+" reportado por xAI" :
                 row.cost!=null ? usd(row.cost)+" estimado" : "Cargo pendiente";
               return <div key={row.id} className="cost-rule">
                 <div className="cost-line">
-                  <b>{names[row.model]??row.model}</b>
+                  <b>{operations[row.operation]} · {names[row.model]??row.model}{row.quality && " · "+(quality[row.quality]??row.quality)}</b>
                   <time dateTime={row.at}>{new Date(row.at).toLocaleString("es-MX",{timeZone:"America/Mexico_City",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false})}</time>
                 </div>
                 <div className="cost-line"><strong>{reason}</strong><span>{charge}</span></div>
-                <p>{row.status!=null ? "HTTP "+row.status : row.ms==null ? "Sin código registrado" : "Sin respuesta HTTP"} · {row.ms==null?"Sin tiempo registrado":(row.ms/1000).toFixed(2)+" s"} · {row.refs} ref. · {row.people===2?"Dos personas":"Una persona"}</p>
+                <p>{row.status!=null ? "HTTP "+row.status : row.ms==null ? "Sin código registrado" : "Sin respuesta HTTP"} · {row.ms==null?"Sin tiempo registrado":(row.ms/1000).toFixed(2)+" s"} · {row.refs} ref.{row.operation==="scene" && (row.people===2?" · Dos personas":" · Una persona")}</p>
               </div>;
             })}
           </>}
         </details>
-      </article>
+      </article>;})}
       <p>Cada proyección supone que usas todo el saldo en esa modalidad, al costo promedio del mes elegido. Los saldos manuales no reflejan gastos externos.</p>
       <div className="cost-grid">
         <article><h2>Consumo diario</h2>
