@@ -17,7 +17,8 @@ async function access(request:Request) {
   const {data:{user},error}=await client.auth.getUser(auth.slice(7));
   if (error || !user) return fail("Vuelve a iniciar sesión.",401);
   const admin=await client.rpc("studio_is_admin");
-  if (admin.error || admin.data!==true) return fail("Prueba exclusiva de administración.",403);
+  if (admin.error) return fail("No se pudieron verificar los permisos. Vuelve a comprobar.",503);
+  if (admin.data!==true) return fail("Prueba exclusiva de administración.",403);
   return {client,actor:{auth,userId:user.id},key:process.env.XAI_API_KEY?.trim()};
 }
 
@@ -31,8 +32,14 @@ export async function POST(request:Request) {
   const ctx=await access(request);
   if (ctx instanceof Response) return ctx;
   const {actor,key,client}=ctx;
-  if (!key) return fail("Falta configurar XAI_API_KEY en el servidor.",503);
-  const {spec,model,identityId,paths,secondPaths}=await request.json().catch(()=>null) ?? {};
+  const body=await request.json().catch(()=>null);
+  const deployment=process.env.VERCEL_ENV==="preview" ? "Preview" :
+    process.env.VERCEL_ENV==="production" ? "Production" : "local";
+  // Same authenticated route as generation. Stop before storage, billing and xAI.
+  if (body?.action==="check-grok") return Response.json({configured:!!key,deployment},
+    {headers:{"Cache-Control":"private, no-store",Vary:"Authorization"}});
+  if (!key) return fail("Este despliegue ("+deployment+") no detecta XAI_API_KEY. Revisa el entorno y vuelve a desplegar.",503);
+  const {spec,model,identityId,paths,secondPaths}=body ?? {};
   if (!isGrok(model) || spec?.kind!=="scene" || !id(identityId))
     return fail("Revisa el motor y la identidad.",400);
   const pair=spec.pair;

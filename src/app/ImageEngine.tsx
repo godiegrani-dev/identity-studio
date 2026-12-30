@@ -40,16 +40,37 @@ export function EnginePicker<T extends SceneModel>({ experiment, value, change, 
   ready: boolean | null | "unreachable";
 }) {
   const preview = process.env.NEXT_PUBLIC_VERCEL_ENV === "preview" || process.env.NODE_ENV === "development";
-  const [configured,setConfigured] = useState<boolean|null>(null);
+  const [notice,setNotice] = useState<string|null>(null);
+  const [attempt,retry] = useState(0);
   const admin = !!experiment;
   useEffect(()=>{
     if (!admin) return;
+    let active=true;
     const controller = new AbortController();
-    openAIHeaders().then(headers=>fetch("/api/grok-image",{headers,cache:"no-store",signal:controller.signal}))
-      .then(async r=>setConfigured(r.ok && (await r.json()).configured===true))
-      .catch(()=>{if (!controller.signal.aborted) setConfigured(false);});
-    return ()=>controller.abort();
-  },[admin]);
+    const timer=setTimeout(()=>controller.abort(),12000);
+    setNotice(null);
+    async function check() {
+      const headers=await openAIHeaders().catch(()=>null);
+      if (!headers) return "Vuelve a iniciar sesión en el estudio.";
+      const response=await fetch("/api/grok-image", {
+        method:"POST", headers, body:JSON.stringify({action:"check-grok"}),
+        cache:"no-store", signal:controller.signal,
+      });
+      if (response.redirected || response.headers.get("content-type")?.includes("text/html"))
+        return "La vista previa pidió acceso. Vuelve a abrir el estudio desde Vercel.";
+      const data=await response.json().catch(()=>null);
+      if (!response.ok) return data?.error || "No se pudo verificar Grok ("+response.status+").";
+      if (data?.configured===true) return "";
+      if (data?.configured!==false) return "Respuesta inesperada. Recarga el estudio.";
+      return data.deployment==="Production"
+        ? "Esta es la versión de producción. Abre la versión Preview donde configuraste Grok."
+        : "Este despliegue ("+data.deployment+") no detecta XAI_API_KEY. Revisa la variable y la rama en Vercel y vuelve a desplegar.";
+    }
+    check().catch(()=>"No se pudo conectar con el estudio para verificar Grok.")
+      .then(message=>{if (active) setNotice(message);})
+      .finally(()=>clearTimeout(timer));
+    return ()=>{active=false;clearTimeout(timer);controller.abort();};
+  },[admin,attempt]);
   const labels = { low: "Baja", medium: "Media", high: "Alta" };
   return <div className="scene-field">
     <details className="engine-options">
@@ -61,7 +82,7 @@ export function EnginePicker<T extends SceneModel>({ experiment, value, change, 
         <select value={value} disabled={busy || ready === null}
           onChange={e => change(e.target.value as T)}>
           {(Object.keys(imageModels) as SceneModel[]).filter(key=>!isGrok(key) || admin).map(key =>
-            <option key={key} value={key} disabled={isGrok(key) ? !configured : isFalModel(key) && (ready !== true || (paired && key !== "kling"))}>
+            <option key={key} value={key} disabled={isFalModel(key) && (ready !== true || (paired && key !== "kling"))}>
               {imageModels[key]}{isFalModel(key) ? " · fal.ai" : isGrok(key) ? " · Prueba" : ""}
             </option>)}
         </select>
@@ -74,8 +95,12 @@ export function EnginePicker<T extends SceneModel>({ experiment, value, change, 
           <option value="high">Alta · Premium</option>
         </select>
       </label>}
-      {admin && configured===false && <p className="description">Grok no disponible. Revisa XAI_API_KEY y tu sesión de administrador.</p>}
-      {experiment && configured && value==="openai" && <label>
+      {admin && notice===null && <p role="status" className="description">Comprobando Grok…</p>}
+      {admin && notice && <div role="status" className="description">
+        {notice} <button type="button" disabled={busy} onClick={()=>retry(n=>n+1)}>Volver a comprobar</button>
+      </div>}
+      {isGrok(value) && notice==="" && <p role="status" className="description">Clave de Grok detectada en el servidor.</p>}
+      {experiment && notice==="" && value==="openai" && <label>
         <input type="checkbox" checked={experiment.compare} disabled={busy}
           onChange={e=>experiment.setCompare(e.target.checked)} /> Usar las mismas referencias y expresión que en la prueba de Grok
       </label>}
