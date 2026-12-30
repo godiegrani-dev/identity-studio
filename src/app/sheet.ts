@@ -1,3 +1,4 @@
+import { SheetBlocked } from "@/lib/sheetRecovery";
 import type { OpenAIQuality } from "@/lib/openaiQuality";
 import { supabase } from "@/lib/supabase";
 import type { ImageModel } from "@/lib/imageModels";
@@ -20,6 +21,8 @@ export type Profile = {
     drafts: Record<string, string>;
     rejected: string[];
     revision: string;
+    references?: string[];
+    blockedStep?: string;
   };
   visualSheet?: Record<string, string>;
 };
@@ -69,6 +72,7 @@ export async function extractDna(paths: string[]) {
 
     const data = await response.json().catch(() => null);
     if (!response.ok || !data) {
+      if (data?.category === "content") throw new SheetBlocked("Análisis de referencias");
       throw new Error(data?.error || (response.status === 504
         ? "El análisis tardó demasiado. Inténtalo de nuevo."
         : `El análisis no devolvió una respuesta válida (HTTP ${response.status}).`));
@@ -110,9 +114,11 @@ export async function renderView(identity: Identity, view: typeof sheetViews[num
       }),
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => null);
+    if (!data) throw new Error("No se confirmó la toma. Revisa el consumo antes de repetirla.");
 
     if (!response.ok) {
+      if (data.category === "content") throw new SheetBlocked(view.label);
       throw new Error(data.error || "No se pudo generar la toma.");
     }
 

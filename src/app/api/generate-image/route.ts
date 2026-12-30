@@ -19,6 +19,7 @@ const openai = new OpenAI({
 });
 
 export async function POST(request: Request) {
+  let sheet = false;
   try {
     if (!process.env.OPENAI_API_KEY) {
       return NextResponse.json(
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
     if (body?.action === "check-library")
       return NextResponse.json({ libraryReady: true }, {headers:{"Cache-Control":"private, no-store"}});
     if (body?.action === "render-library") return generateLibraryPreview(body.item, {auth, userId:user.id});
+    sheet = body?.spec?.kind === "sheet";
     const preview = process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development";
     const quality = resolveQuality(preview, body?.quality, body?.spec?.kind, user.app_metadata?.premium_until);
     const prompt = buildText(body?.spec, "openai");
@@ -224,6 +226,9 @@ if (
     if (error instanceof OpenAI.APIError) {
       const problem = openAIProblem(error.code, error.status, false);
       console.warn("OpenAI", { status: error.status, requestId: error.requestID });
+      if (sheet && problem.status === 422) {
+        return NextResponse.json({category:"content",error:"El filtro de contenido detuvo esta toma de la ficha. Revisa las fotos de referencia."}, {status:422});
+      }
       return NextResponse.json({ error: problem.error, requestId: error.requestID }, { status: problem.status });
     }
 

@@ -216,6 +216,9 @@ export async function POST(request: Request) {
     }));
     await recordUsage(actor, {...event, images:0, outcome:result.output_text ? "ok" : "failed"}, result);
 
+    if (result.incomplete_details?.reason === "content_filter" ||
+        result.output.some(item => item.type === "message" && item.content.some(part => part.type === "refusal")))
+      return NextResponse.json({category:"content",error:"La IA rechazó el análisis de las referencias."},{status:422});
     const output = result.output_text;
 
     if (!output) {
@@ -234,6 +237,8 @@ export async function POST(request: Request) {
 
     if (error instanceof OpenAI.APIError) {
       console.error("Error de análisis", error.status, error.code, error.requestID);
+      if (["content_policy_violation","moderation_blocked","content_filter","safety_violation"].includes(error.code ?? ""))
+        return NextResponse.json({category:"content",error:"El filtro de contenido detuvo el análisis de las referencias."},{status:422});
       const messages: Record<number, string> = {
         400: describeBadRequest(error),
         401: "OpenAI no aceptó la clave configurada para este despliegue.",

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { SheetBlocked, canContinue, selectedRefs } from "@/lib/sheetRecovery";
 import { imageModels } from "@/lib/imageModels";
 import { extractDna, renderView, sheetViews, type Identity, type Profile } from "./sheet";
 import "./sheet.css";
@@ -21,6 +22,27 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
   const paths = { ...approved, ...batch.drafts };
   const remaining = sheetViews.filter(v => !paths[v.id]);
   const count = Object.keys(approved).length;
+  const originals = profile.images ?? [];
+  const currentRefs = selectedRefs(originals,batch.references);
+  const [choice,setChoice] = useState(currentRefs);
+  const [blocked,setBlocked] = useState(batch.blockedStep);
+  const [adjust,setAdjust] = useState(!!batch.blockedStep);
+  const [file,setFile] = useState<File>();
+  const [photos,setPhotos] = useState<Record<string,string>>({});
+  const sourceKey = JSON.stringify(originals);
+  const canRun = !!file || canContinue(currentRefs,choice,!!blocked);
+  useEffect(()=>{
+    if (!adjust || !supabase) return;
+    let active = true;
+    const bucket = supabase.storage.from("identity-references");
+    const refs:string[] = JSON.parse(sourceKey);
+    void Promise.all(refs.map(async path=>{
+      const {data}=await bucket.createSignedUrl(path,3600);
+      return [path,data?.signedUrl ?? ""];
+    })).then(entries=>{if(active) setPhotos(Object.fromEntries(entries));})
+      .catch(()=>{if(active) setError("No se pudieron cargar las referencias.");});
+    return ()=>{active=false;};
+  },[adjust,sourceKey]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -70,6 +92,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
 
   async function run(action?: { id: string; accept: boolean } | "manual") {
     if (busy.current || !supabase || !version.current.sheetBatch) return;
+    if (!action && !canRun) return;
     busy.current = true;
     pause.current = false;
     busyChanged(true);
@@ -113,11 +136,27 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
       const drafts = { ...round.drafts };
       const obsolete = rejected.map(id => drafts[id]).filter(Boolean);
       for (const id of rejected) delete drafts[id];
-      await commit({ ...current, sheetBatch: { ...round, drafts, rejected: [] } });
+      let refs = action ? selectedRefs(current.images ?? [],round.references) : choice;
+      let images = current.images ?? [];
+      if (!action && file) {
+        if (images.length >= 12 || !["image/jpeg","image/png","image/webp"].includes(file.type) || !file.size || file.size>10*1024*1024)
+          throw new Error("Usa una foto JPG, PNG o WebP de hasta 10 MB. Máximo 12 originales.");
+        const path = userId+"/"+identity.id+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+        const {error} = await bucket.upload(path,file,{contentType:file.type,upsert:false});
+        if (error) throw new Error("No se pudo guardar la foto nueva.");
+        images = [...images,path];
+        refs = [path];
+      }
+      await commit({ ...current, images, sheetBatch: { ...round, drafts, rejected: [],
+        references:refs, blockedStep:undefined } });
+      setChoice(refs);
+      setFile(undefined);
+      setBlocked(undefined);
+      setAdjust(false);
       if (obsolete.length) await bucket.remove(obsolete);
       if (!current.visualDna) {
         setStatus("Analizando los rasgos de las fotos…");
-        const visualDna = await extractDna(current.images ?? []);
+        const visualDna = await extractDna(autoStart && !round.references && !file && !adjust ? images : refs);
         await commit({ ...version.current, visualDna });
       }
       for (const v of sheetViews) {
@@ -125,7 +164,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         if (pause.current) break;
         if (current.visualSheet?.[v.id] || current.sheetBatch!.drafts[v.id]) continue;
         setStatus("Generando " + v.label.replace(/^\d+\. /, "").toLowerCase() + "…");
-        const image = await renderView({ ...identity, profile_json: current }, v, round.engine, round.quality);
+        const image = await renderView({ ...identity, profile_json: {...current, images:refs} }, v, round.engine, round.quality);
         const blob = await (await fetch(image)).blob();
         if (blob.type !== "image/jpeg" || !blob.size || blob.size > 10*1024*1024)
           throw new Error("No se pudo guardar la toma en formato JPEG de hasta 10 MB.");
@@ -136,6 +175,16 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         await commit({ ...current, sheetBatch: { ...b, drafts: { ...b.drafts, [v.id]: path } } });
       }
     } catch (e) {
+      if (e instanceof SheetBlocked && version.current.sheetBatch) {
+        const step = e.step === "Toma de la ficha"
+          ? sheetViews.find(v=>!version.current.visualSheet?.[v.id] && !version.current.sheetBatch?.drafts[v.id])?.label ?? e.step : e.step;
+        setBlocked(step);
+        setAdjust(true);
+        const latest = version.current;
+        try { await commit({...latest,sheetBatch:{...latest.sheetBatch!,blockedStep:step}}); }
+        catch {setError("No se pudo guardar la pausa. Revisa las referencias al volver a entrar.");}
+        return;
+      }
       setError(e instanceof Error ? e.message : "No se pudo completar la operación.");
     } finally {
       busy.current = false;
@@ -158,7 +207,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
   const notice = error && <p className="studio-message" role="alert">{error}</p>;
   return <div className="sheet-review">
     <h3>Ficha visual · {imageModels[batch.engine]}</h3>
-    <p role="status">{status || (ready ? `${count} aprobadas · ${rejectedCount} descartadas · ${8-count-rejectedCount} por revisar` : "Proceso pendiente")}</p>
+    <p role="status">{status || (ready ? `${count} aprobadas · ${rejectedCount} descartadas · ${8-count-rejectedCount} por revisar` : blocked ? "Ficha en pausa" : "Proceso pendiente")}</p>
     {!open && notice}
     {!ready || needsRetry ? <>
       <progress max={8} value={8-remaining.length-rejectedCount} />
@@ -166,7 +215,27 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
       {busyLabel ? <>
         <p>Mantén abierta la app. Puedes pausar después del paso actual.</p>
         <button type="button" onClick={() => { pause.current = true; setStatus("Pausando al terminar este paso…"); }}>Pausar</button>
-      </> : <button type="button" onClick={() => run()}>Continuar · {remaining.length+rejectedCount} tomas con saldo</button>}
+      </> : <>
+        {blocked && <p role="alert" className="studio-message">El filtro de contenido detuvo «{blocked}». Cambia las referencias antes de continuar. Las tomas guardadas se conservan.</p>}
+        <button type="button" className="text-button" aria-expanded={adjust}
+          onClick={()=>setAdjust(!adjust)}>{adjust?"Ocultar referencias":"Revisar referencias"}</button>
+        {adjust && <div className="sheet-refs">
+          <p>Elige de 1 a 4 fotos claras de la misma persona con ropa de diario. La selección se usará en las tomas pendientes. Conservamos los originales.</p>
+          <div className="sheet-grid">{originals.map((path,i)=>
+            <button type="button" key={path} disabled={!!file || (!choice.includes(path) && choice.length>=4)}
+              aria-pressed={!file && choice.includes(path)}
+              onClick={()=>setChoice(choice.includes(path)?choice.filter(p=>p!==path):selectedRefs(originals,[...choice,path]))}>
+              {photos[path] && <img src={photos[path]} alt="" />}
+              <strong>{!file && choice.includes(path)?"✓ ":""}Foto {i+1}</strong>
+            </button>)}</div>
+          {originals.length<12 && <label>O añade una nueva como única referencia
+            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0])}/>
+          </label>}
+        </div>}
+        {file && <button type="button" className="text-button" onClick={()=>{setFile(undefined);setAdjust(false);}}>Quitar foto nueva · {file.name}</button>}
+        <p>{profile.visualDna?"Análisis guardado. No se repetirá.":"El análisis usará saldo."}</p>
+        <button type="button" disabled={!canRun} onClick={() => run()}>Continuar · {remaining.length+rejectedCount} tomas con saldo</button>
+      </>}
     </> : <>
       <p>Abre cada toma para revisarla. Al terminar, se regenerarán solo las descartadas con cargo a tu saldo.</p>
       <div className="sheet-grid">

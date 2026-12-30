@@ -54,7 +54,7 @@ export function buildText(spec: GenerationSpec, engine: ImageModel) {
     const traits = [
       visualDna?.face && `Rostro: ${visualDna.face}`,
       visualDna?.hairEyes && `Cabello y ojos: ${visualDna.hairEyes}`,
-      visualDna?.physique && `Constitución: ${visualDna.physique}`,
+      view.id.startsWith("body-") && visualDna?.physique && `Constitución: ${visualDna.physique}`,
       visualDna?.distinctiveFeatures &&
         `Rasgos distintivos: ${visualDna.distinctiveFeatures}`,
       visualDna?.identityLock &&
@@ -68,7 +68,7 @@ export function buildText(spec: GenerationSpec, engine: ImageModel) {
     const prompt = [
       "Create one photorealistic character identity reference photograph.",
       "Use the supplied original reference photos as the primary visual source.",
-      "Preserve the same adult person's recognizable facial features, hair, eye color, skin tone and visible body proportions.",
+      "Preserve the same adult person's recognizable facial features, hair, eye color, and skin tone.",
       "Do not invent a different person or combine multiple identities.",
       "Neutral studio lighting, plain light gray background, realistic anatomy, no text, no collage, no watermark.",
       `Requested view: ${view.prompt}.`,
@@ -76,8 +76,8 @@ export function buildText(spec: GenerationSpec, engine: ImageModel) {
         ? `Additional visual identity description:\n${identityDescription}`
         : "",
       view.id.startsWith("body-")
-        ? "Full body visible from head to feet, wearing simple opaque fitted neutral clothing."
-        : "Head and face clearly visible, shoulders included, no extreme perspective.",
+        ? "Show the natural proportions from head to feet in a plain long-sleeved shirt, straight trousers and shoes."
+        : "Studio headshot, face and shoulders visible, wearing a plain crew-neck shirt. Eye-level camera.",
     ]
       .filter(Boolean)
       .join("\n\n");
