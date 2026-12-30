@@ -23,3 +23,21 @@ test("Grok estimates include only submitted references and keep unknown charges 
   assert.equal(estimateUSD("grok-imagine-image-2.0",null,0,"1K medium",5),null);
   assert.equal(estimateUSD("grok-imagine-image",null,1,"1K",6),null);
 });
+
+import {grokFashionDirection,editorialDirection} from "../src/lib/editorial.ts";
+test("Grok keeps swimwear and lingerie styling independent of pose and camera",()=>{
+  for (const name of ["Bikini rojo","Lencería de encaje"]) {
+    const text=grokFashionDirection({name});
+    assert.match(text,/chosen pose/);
+    assert.match(text,/secure coverage/);
+    assert.doesNotMatch(text,/Eye-level|relaxed balanced posture/);
+    assert.match(editorialDirection({name}),/Eye-level/);
+  }
+});
+test("pair wardrobe guidance keeps the interaction and separate outfits",()=>{
+  const text=grokFashionDirection(undefined,{name:"Traje de baño"});
+  assert.match(text,/Swimwear/);
+  assert.match(text,/shared action/);
+  assert.match(text,/assigned person/);
+  assert.doesNotMatch(grokFashionDirection({name:"Vestido"}),/Swimwear/);
+});

@@ -51,7 +51,7 @@ export async function POST(request:Request) {
         pair.firstCount!==paths.length || pair.secondCount!==secondPaths.length : secondPaths.length!==0) ||
       (spec.hasLocation && !id(spec.environment?.id))) return fail("Revisa las referencias de la escena.",400);
   let prompt:string;
-  try { prompt=buildText(spec,"openai"); } catch { prompt=""; }
+  try { prompt=buildText(spec,model); } catch { prompt=""; }
   if (!prompt || prompt.length>12000) return fail("Revisa la descripción de la escena.",400);
   const people:string[]=[...paths,...secondPaths];
   const ordered=pair?portraitOrder(paths.length,secondPaths.length).order.map(i=>people[i]):people;

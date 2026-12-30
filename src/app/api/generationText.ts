@@ -1,9 +1,9 @@
 import {bodyViewDirection,buildDirection} from "@/lib/bodySettings";
 import { expressionDirection, pairExpression } from "@/lib/expression";
-import { editorialDirection } from "@/lib/editorial";
+import { editorialDirection, grokFashionDirection } from "@/lib/editorial";
 import { portraitOrder, sharedInteraction } from "@/lib/pairScene";
 import "server-only";
-import { promptLimit, type ImageModel } from "@/lib/imageModels";
+import { promptLimit, isGrok, type SceneModel } from "@/lib/imageModels";
 import type { Profile } from "../sheet";
 
 type Selection = { name: string; description?: string | null };
@@ -47,9 +47,9 @@ const views = new Map([
   ["body-back", "vista posterior de cuerpo entero, postura neutral"],
 ]);
 
-export function buildText(spec: GenerationSpec, engine: ImageModel) {
+export function buildText(spec: GenerationSpec, engine: SceneModel) {
   if (spec?.kind === "scene" && typeof spec.name === "string") return spec.pair ? pairText(spec, engine) : sceneText(spec, engine);
-  if (spec?.kind !== "sheet") return "";
+  if (isGrok(engine) || spec?.kind !== "sheet") return "";
   const direction = views.get(spec.viewId);
   if (!direction) return "";
   const view = { id: spec.viewId, prompt: direction };
@@ -89,19 +89,25 @@ export function buildText(spec: GenerationSpec, engine: ImageModel) {
     return prompt;
 }
 
-function sceneText({name, body, visualDna, wardrobe, pose, environment, hasLocation, take}: Scene, engine: ImageModel) {
+function sceneText({name, body, visualDna, wardrobe, pose, environment, hasLocation, take}: Scene, engine: SceneModel) {
   const target = buildDirection(body);
   if (target) visualDna = {...visualDna,physique:undefined,identityLock:undefined};
   const expression = expressionDirection(pose, take);
-  const limit = promptLimit(engine);
+  const grok = isGrok(engine);
+  const limit = grok ? 12000 : promptLimit(engine);
   const editorial = editorialDirection(wardrobe);
   const locationDirection = !environment ? "" :
-    engine === "openai" && hasLocation
+    (grok || engine === "openai") && hasLocation
       ? "The last image defines the setting and light only. Use the earlier images for identity only. "
       : "Use the selected location. Ignore backgrounds in identity and pose references. ";
 
   function compactPrompt() {
-    const intro = expression + "\n" + locationDirection + (editorial ? editorial + " Keep the selected pose natural and non-sexual. " : "") + "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture. Realistic anatomy, hands and balance. " + (target || "Preserve body proportions.");
+    const intro = grok ? [
+      "Create one vertical full-length photo of the adult in Image 1. Frame the entire figure including feet. Keep facial structure, hair and natural skin texture.",
+      grokFashionDirection(wardrobe),
+      target || "Preserve body proportions.",
+      locationDirection, expression,
+    ].filter(Boolean).join("\n") : expression + "\n" + locationDirection + (editorial ? editorial + " Keep the selected pose natural and non-sexual. " : "") + "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture. Realistic anatomy, hands and balance. " + (target || "Preserve body proportions.");
     const details = [visualDna?.identityLock, visualDna?.face, visualDna?.hairEyes,
       visualDna?.physique, visualDna?.distinctiveFeatures].filter(Boolean).join(" ");
     const parts = [
@@ -202,11 +208,12 @@ visualDna?.identityLock
 }
 
 
-function pairText(scene: Scene, engine: ImageModel) {
+function pairText(scene: Scene, engine: SceneModel) {
   const pair = scene.pair!;
   const kling = engine === "kling";
-  const max = kling ? 4 : 5;
-  if ((!kling && engine !== "openai") || !pair.second ||
+  const grok = isGrok(engine);
+  const max = grok ? 2 : kling ? 4 : 5;
+  if ((!grok && !kling && engine !== "openai") || !pair.second ||
       ![pair.firstId, pair.secondId].every(id => typeof id === "string" && /^[a-f0-9-]{36}$/i.test(id)) ||
       pair.firstId.toLowerCase() === pair.secondId.toLowerCase() ||
       ![pair.firstCount, pair.secondCount].every(n => Number.isInteger(n) && n >= 1 && n <= max) ||
@@ -240,7 +247,7 @@ function pairText(scene: Scene, engine: ImageModel) {
   return [
     kling ? "Full-body photo of two adults, shoes visible. Match each face and hair to its own element. Never blend or swap features. Ignore reference outfits, poses and backgrounds." :
     "One full-body photograph of exactly two adults. Image 1 and Image 2 show DIFFERENT people. Match both faces equally, keeping the original facial structure, hair color and age of each. Never average or swap faces. Ignore reference outfits, poses and backgrounds. Both faces clearly visible, shoes in frame, no collage.",
-    editorialDirection(scene.wardrobe, pair.second.wardrobe),
+    grok ? grokFashionDirection(scene.wardrobe, pair.second.wardrobe) : editorialDirection(scene.wardrobe, pair.second.wardrobe),
     person(scene, 1, pair.firstSide, refs.first),
     person(pair.second, 2, pair.firstSide === "left" ? "right" : "left", refs.second),
     "Shared pose for both people, keeping assigned sides: " + sharedInteraction(pair.interaction),

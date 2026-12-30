@@ -21,7 +21,7 @@ export async function POST(request: Request) {
 
   if (isGrok(engine) && (await client.rpc("studio_is_admin")).data !== true)
     return new Response(null,{status:403});
-  const prompt = buildText(spec, isGrok(engine) ? "openai" : engine);
+  const prompt = buildText(spec, engine);
   if (!prompt) return new Response(null, {status: 400});
   const ids = spec.pair ? [identityId, spec.pair.secondId] : [identityId];
   if (spec.pair) {
