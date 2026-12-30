@@ -6,7 +6,7 @@ import BodyPicker from "./BodyPicker";
 import {readBody} from "@/lib/bodySettings";
 import { supabase } from "@/lib/supabase";
 import { SheetWait,remainingSeconds } from "@/lib/sheetRate";
-import { SheetBlocked, canContinue, selectedRefs } from "@/lib/sheetRecovery";
+import { SheetBlocked, canContinue, selectedRefs, coverageOption } from "@/lib/sheetRecovery";
 import { imageModels } from "@/lib/imageModels";
 import { extractDna, renderView, sheetViews, type Identity, type Profile } from "./sheet";
 import "./sheet.css";
@@ -48,11 +48,15 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
     return ()=>window.clearInterval(timer);
   },[until]);
   const [blocked,setBlocked] = useState(batch.blockedStep);
-  const [adjust,setAdjust] = useState(!!batch.blockedStep);
+  const [useCoverage,setUseCoverage] = useState(false);
+  const coverageId = coverageOption(blocked,remaining,readBody(batch.body ?? profile.body).outfit,batch.coveredViews);
+  const [adjust,setAdjust] = useState(!!batch.blockedStep && !coverageId);
+  const [reviewEarly,setReviewEarly] = useState(false);
   const [file,setFile] = useState<File>();
   const [photos,setPhotos] = useState<Record<string,string>>({});
   const sourceKey = JSON.stringify(originals);
-  const canRun = !!file || canContinue(currentRefs,choice,!!blocked);
+  const coveredChange = !!coverageId && (useCoverage || body.outfit==="covered");
+  const canRun = !!file || canContinue(currentRefs,choice,!!blocked && !coveredChange);
   useEffect(()=>{
     if (!adjust || !supabase) return;
     let active = true;
@@ -75,11 +79,12 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
   const pause = useRef(false);
   const version = useRef(profile);
   const busyLabel = status !== "";
-  const pathKey = JSON.stringify(views.map(v => paths[v.id] || ""));
+  const available = views.filter(v=>paths[v.id]);
+  const pathKey = JSON.stringify(available.map(v=>paths[v.id]));
   const view = sheetViews.find(v => v.id === open);
 
   useEffect(() => {
-    if (remaining.length || !supabase) return;
+    if ((remaining.length && !reviewEarly) || !supabase) return;
     const bucket = supabase.storage.from("identity-references");
     let active = true;
     const paths: string[] = JSON.parse(pathKey);
@@ -90,7 +95,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
       if (active) setUrls(Object.fromEntries(entries));
     }).catch(() => { if (active) setError("No se pudieron cargar las miniaturas."); });
     return () => { active = false; };
-  }, [pathKey, remaining.length, refresh]);
+  }, [pathKey, remaining.length, refresh, reviewEarly]);
 
   useEffect(() => {
     if (open) dialog.current?.showModal();
@@ -172,8 +177,12 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         images = [...images,path];
         refs = [path];
       }
-      await commit({ ...current, images, sheetBatch: { ...round, body, drafts, rejected: [],
+      const coveredViews=coverageId && coveredChange
+        ? [...(round.coveredViews ?? []),coverageId] : round.coveredViews;
+      await commit({ ...current, images, sheetBatch: { ...round, body, drafts, rejected: [], coveredViews,
         references:refs, blockedStep:undefined, cooldown:undefined } });
+      setUseCoverage(false);
+      setReviewEarly(false);
       setCooldown(undefined);
       setChoice(refs);
       setFile(undefined);
@@ -224,7 +233,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         const step = e.step === "Toma de la ficha"
           ? views.find(v=>!approvedForReview(version.current)[v.id] && !version.current.sheetBatch?.drafts[v.id])?.label ?? e.step : e.step;
         setBlocked(step);
-        setAdjust(true);
+        setAdjust(!coverageOption(step,views,body.outfit,version.current.sheetBatch?.coveredViews));
         const latest = version.current;
         try { await commit({...latest,sheetBatch:{...latest.sheetBatch!,blockedStep:step}}); }
         catch {setError("No se pudo guardar la pausa. Revisa las referencias al volver a entrar.");}
@@ -269,7 +278,13 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
           {" "}Siguiente toma · {remaining[0]?.label}. Solo se generarán las pendientes.
         </p>}
         {!hasBody && <BodyPicker expanded={replacing} value={body} onChange={setBody} disabled={busyLabel} />}
-        {blocked && <p role="alert" className="studio-message">El filtro de contenido detuvo «{blocked}». Cambia las referencias antes de continuar. Las tomas guardadas se conservan.</p>}
+        {blocked && <p role="alert" className="studio-message">El filtro de contenido detuvo «{blocked}». {coverageId
+          ? "Puedes cambiar la ropa de esa toma o revisar las referencias."
+          : "Cambia la selección de fotos o añade otra referencia antes de continuar."}</p>}
+        {coverageId && body.outfit!=="covered" && <button type="button" aria-pressed={useCoverage}
+          onClick={()=>setUseCoverage(!useCoverage)}>
+          {useCoverage ? "✓ Camiseta de manga larga y pantalón · Deshacer" : "Usar manga larga y pantalón solo en esta toma"}
+        </button>}
         <button type="button" className="text-button" aria-expanded={adjust}
           onClick={()=>setAdjust(!adjust)}>{adjust?"Ocultar referencias":"Revisar referencias"}</button>
         {adjust && <div className="sheet-refs">
@@ -288,18 +303,27 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         {file && <button type="button" className="text-button" onClick={()=>{setFile(undefined);setAdjust(false);}}>Quitar foto nueva · {file.name}</button>}
         {!canRun && !blocked && !adjust && <p>Abre «Revisar referencias» para seleccionar o añadir una foto.</p>}
         <p>{profile.visualDna?"Análisis guardado. No se repetirá.":"El análisis usará saldo."}</p>
-        <button type="button" disabled={!canRun || seconds>0} onClick={() => run()}>{replacing && !hasBody ? "Generar" : "Continuar"} · {remaining.length+rejectedCount} tomas con saldo</button>
+        <button type="button" disabled={!canRun || seconds>0} onClick={() => run()}>
+          {remaining.length+rejectedCount===1 ? "Generar solo 1 toma con saldo" :
+            (replacing && !hasBody ? "Generar" : "Continuar")+" · "+(remaining.length+rejectedCount)+" tomas con saldo"}
+        </button>
+        {!ready && available.length>0 && <button type="button" className="text-button"
+          aria-expanded={reviewEarly} onClick={()=>setReviewEarly(!reviewEarly)}>
+          {reviewEarly ? "Ocultar tomas guardadas" : "Revisar tomas guardadas ("+available.length+")"}
+        </button>}
       </>}
-    </> : <>
-      <p>Abre cada toma para revisarla. Al terminar, se regenerarán solo las descartadas con cargo a tu saldo.</p>
+    </> : null}
+    {((ready && !needsRetry) || (!ready && reviewEarly && !busyLabel)) && <>
+      <p>{ready ? "Abre cada toma para revisarla. Al terminar, se regenerarán solo las descartadas con cargo a tu saldo."
+        : "Puedes aprobar las tomas guardadas sin costo. Deja las demás para la revisión final."}</p>
       <div className="sheet-grid">
-        {views.map(v => <button key={v.id} type="button" disabled={busyLabel || !urls[paths[v.id]]}
+        {available.map(v => <button key={v.id} type="button" disabled={busyLabel || !urls[paths[v.id]]}
           onClick={() => setOpen(v.id)}>
           {urls[paths[v.id]] && <img src={urls[paths[v.id]]} alt="" onError={() => setError("Actualiza las miniaturas para volver a ver las fotos.")} />}
           <strong>{v.label}</strong><span>{decision(v.id)}</span>
         </button>)}
       </div>
-      {(!views.every(v => urls[paths[v.id]]) || error) &&
+      {(!available.every(v => urls[paths[v.id]]) || error) &&
         <button type="button" disabled={busyLabel} onClick={() => {setError(""); setRefresh(n => n+1);}}>Actualizar miniaturas</button>}
     </>}
     {!busyLabel && !open && <>
@@ -314,7 +338,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         {notice}
         {decision(open) === "Por revisar" ? <div className="sheet-actions">
           <button type="button" disabled={busyLabel} onClick={() => run({id:open,accept:true})}>Aprobar</button>
-          <button type="button" disabled={busyLabel} onClick={() => run({id:open,accept:false})}>Descartar</button>
+          {ready && <button type="button" disabled={busyLabel} onClick={() => run({id:open,accept:false})}>Descartar</button>}
         </div> : <p>{decision(open)}</p>}
         <button type="button" className="text-button" onClick={() => setOpen("")}>Cerrar</button>
       </>}

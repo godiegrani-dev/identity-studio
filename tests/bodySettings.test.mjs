@@ -25,3 +25,11 @@ test("all custom builds support distinct strengths without adding clothes to sce
 test("unexpected profile fields cannot inject text",()=>{
   assert.deepEqual(readBody({strength:"constructor",build:"arbitrary",outfit:"__proto__"}),defaultBody);
 });
+
+test("fully covered studio option preserves the requested build",()=>{
+  const text=bodyViewDirection({outfit:"covered",build:"slim",strength:"subtle"});
+  assert.match(text,/long-sleeved athletic shirt/);
+  assert.match(text,/full-length straight track pants/);
+  assert.match(text,/leaner silhouette/);
+  assert.doesNotMatch(text,/swimsuit|shorts/);
+});

@@ -75,3 +75,30 @@ test("only rejected body views are retried and pending portraits stay pending",(
   assert.equal(d.sheetBatch.replacement,undefined);
   assert.equal(d.sheetBatch.drafts[bodies[0]],undefined);
 });
+
+test("seven approved views leave the missing eighth paused without paid retries",()=>{
+  const seven=[...faces,...bodies.slice(0,2)];
+  const blockedStep="8. Cuerpo posterior";
+  let p={sheetBatch:{...defaults,drafts:shots(seven),blockedStep,rejected:[],revision:"v"}};
+  for(const id of seven){
+    const {next,retry}=reviewShot(p,id,true);
+    assert.equal(retry,false);
+    assert.equal(next.sheetBatch.blockedStep,blockedStep);
+    p=next;
+  }
+  assert.deepEqual(p.visualSheet,shots(seven));
+  p.sheetBatch.drafts["body-back"]="final";
+  const final=reviewShot(p,"body-back",true).next;
+  assert.equal(final.sheetBatch,undefined);
+  assert.equal(Object.keys(final.visualSheet).length,8);
+});
+
+test("early approval of two replacements leaves the originals active",()=>{
+  const p=begin({visualSheet:old});
+  delete p.sheetBatch.drafts["body-back"];
+  const a=reviewShot(p,"body-front",true);
+  const b=reviewShot(a.next,"body-side",true);
+  assert.deepEqual(b.next.visualSheet,old);
+  assert.equal(b.retry,false);
+  assert.deepEqual(b.retired,[]);
+});

@@ -22,7 +22,7 @@ export function resumeBatch(profile:Profile, defaults:Pick<Batch,"engine"|"quali
 
 export function startReplacement(state:Batch):Batch {
   if (state.replacement) throw Error("Ya hay un ajuste pendiente.");
-  return {...state, paused:false, drafts:{}, rejected:[],
+  return {...state, paused:false, drafts:{}, rejected:[],coveredViews:undefined,
     replacement:{drafts:state.drafts,rejected:state.rejected,body:state.body,accepted:{}}};
 }
 
@@ -50,7 +50,12 @@ export function reviewShot(profile:Profile,id:string,accept:boolean) {
     delete drafts[id];
   } else rejected.push(id);
   const pending=Object.keys(drafts).some(key=>!rejected.includes(key));
-  const done=!pending && !rejected.length;
+  // Review can begin before the final generation. Never close or retry an incomplete batch.
+  const complete = change
+    ? bodies.every(key=>accepted[key] || drafts[key])
+    : ["face-front","face-left-three-quarter","face-right-three-quarter","face-left-profile","face-right-profile",...bodies]
+      .every(key=>visualSheet[key] || drafts[key]);
+  const done=complete && !pending && !rejected.length;
   let next:Profile={...profile,visualSheet,sheetBatch:{...batch,drafts,rejected,
     replacement:change ? {...change,accepted} : undefined}};
   const retired:string[]=[];
@@ -69,5 +74,5 @@ export function reviewShot(profile:Profile,id:string,accept:boolean) {
         drafts:portraits,rejected:change.rejected.filter(key=>portraits[key])};
     }
   }
-  return {next,retry:!pending && !done,retired};
+  return {next,retry:complete && !pending && !done,retired};
 }

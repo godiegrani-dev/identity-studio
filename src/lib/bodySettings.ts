@@ -2,7 +2,7 @@ export const builds = {
   original:"Original", slim:"Esbelta", athletic:"Atlética", curvy:"Curvilínea", full:"Voluptuosa",
 };
 export const strengths = {subtle:"Sutil", moderate:"Moderada", pronounced:"Pronunciada"};
-export const outfits = {swim:"Traje de baño deportivo de una pieza", sport:"Top deportivo y shorts"};
+export const outfits = {swim:"Traje de baño deportivo de una pieza", sport:"Top deportivo y shorts", covered:"Camiseta de manga larga y pantalón deportivo"};
 export type BodySettings = {
   build:keyof typeof builds;
   strength:keyof typeof strengths;
@@ -33,7 +33,10 @@ export function buildDirection(input?:BodySettings) {
 }
 
 export function bodyViewDirection(input?:BodySettings) {
-  const outfit=readBody(input).outfit==="sport"
+  const style=readBody(input).outfit;
+  const outfit=style==="covered"
+    ? "opaque high-neck long-sleeved athletic shirt and full-length straight track pants, both in navy"
+    : style==="sport"
     ? "opaque navy high-neck sports top and fitted mid-thigh shorts"
     : "opaque navy one-piece athletic swimsuit with full coverage";
   return [
