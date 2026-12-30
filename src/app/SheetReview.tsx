@@ -7,11 +7,12 @@ import {readBody} from "@/lib/bodySettings";
 import { supabase } from "@/lib/supabase";
 import { SheetWait,remainingSeconds } from "@/lib/sheetRate";
 import { SheetBlocked, canContinue, selectedRefs, coverageOption } from "@/lib/sheetRecovery";
-import { imageModels } from "@/lib/imageModels";
+import { imageModels, sheetForRole } from "@/lib/imageModels";
 import { extractDna, renderView, sheetViews, type Identity, type Profile } from "./sheet";
 import "./sheet.css";
 
 type Props = {
+  isAdmin: boolean;
   identity: Identity;
   userId: string;
   autoStart: boolean;
@@ -19,7 +20,7 @@ type Props = {
   busyChanged: (busy: boolean) => void;
 };
 
-export default function SheetReview({ identity, userId, autoStart, saved, busyChanged }: Props) {
+export default function SheetReview({ isAdmin, identity, userId, autoStart, saved, busyChanged }: Props) {
   const profile = identity.profile_json;
   const batch = profile.sheetBatch!;
   const replacing = !!batch.replacement;
@@ -158,7 +159,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         current=version.current;
       }
 
-      const round = current.sheetBatch!;
+      const round = sheetForRole(current.sheetBatch!,isAdmin);
       const rejected = round.rejected;
       const missing = views.filter(v => !approvedForReview(current)[v.id] && !round.drafts[v.id]);
       if (!missing.length && Object.keys(round.drafts).some(id => !rejected.includes(id))) return;
@@ -261,7 +262,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
     batch.rejected.includes(id) ? "Descartada" : "Por revisar";
   const notice = error && <p className="studio-message" role="alert">{error}</p>;
   return <div className="sheet-review">
-    <h3>{replacing ? "Ajustar proporciones" : "Ficha visual"} · {imageModels[batch.engine]}</h3>
+    <h3>{replacing ? "Ajustar proporciones" : "Ficha visual"}{isAdmin && " · "+imageModels[batch.engine]}</h3>
     <p role="status">{status || (ready ? `${count} aprobadas · ${rejectedCount} descartadas · ${total-count-rejectedCount} por revisar` : blocked || seconds ? "Ficha en pausa" : "Proceso pendiente")}</p>
     {replacing && <p>Solo se generan las tres vistas de cuerpo. La ficha anterior se conserva hasta que apruebes las tres.</p>}
     {!open && notice}

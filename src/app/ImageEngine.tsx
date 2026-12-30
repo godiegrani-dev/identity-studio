@@ -6,15 +6,16 @@ import { useEffect, useState } from "react";
 import { sceneModels as imageModels, isFalModel, isGrok, type SceneModel, referenceLimit, type ImageModel, type FalModel } from "@/lib/imageModels";
 import { supabase } from "@/lib/supabase";
 
-export function useImageEngines() {
+export function useImageEngines(isAdmin:boolean) {
   const [ready, setReady] = useState<boolean | null | "unreachable">(null);
   const [sceneQuality, setSceneQuality] = useState<OpenAIQuality>("medium");
   const [sheetQuality, setSheetQuality] = useState<OpenAIQuality>("low");
   const [scene, setScene] = useState<SceneModel>("openai");
   const [sheet, setSheet] = useState<ImageModel>("openai");
   useEffect(() => {
+    if (!isAdmin) return;
     let active = true;
-    fetch("/api/fal-image", { cache: "no-store", signal: AbortSignal.timeout?.(12000) })
+    openAIHeaders().then(headers=>fetch("/api/fal-image", { headers, cache: "no-store", signal: AbortSignal.timeout?.(12000) }))
       .then(async response => {
         if (!response.ok) throw new Error();
         const data = await response.json();
@@ -25,8 +26,9 @@ export function useImageEngines() {
       setReady(!!data.configured);
     }).catch(() => { if (active) setReady("unreachable"); });
     return () => { active = false; };
-  }, []);
-  return { sceneQuality, setSceneQuality, sheetQuality, setSheetQuality, ready, scene, setScene, sheet, setSheet };
+  }, [isAdmin]);
+  return { sceneQuality, setSceneQuality, sheetQuality, setSheetQuality, ready:isAdmin ? ready : false,
+    scene:isAdmin ? scene : "openai" as const, setScene, sheet:isAdmin ? sheet : "openai" as const, setSheet };
 }
 
 export function EnginePicker<T extends SceneModel>({ experiment, value, change, busy, ready, paired, quality, onQuality }: {

@@ -15,9 +15,30 @@ const endpoints = {
   seedream: "fal-ai/bytedance/seedream/v5/lite/edit",
 };
 
-export function GET() {
-  return Response.json({ configured: !!process.env.FAL_KEY?.trim() }, {
-    headers: { "Cache-Control": "no-store" },
+async function falAccess(request:Request) {
+  const auth = request.headers.get("authorization");
+  if (!auth?.startsWith("Bearer ")) return fail("Inicia sesión para generar imágenes.", 401);
+
+  try {
+    const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: auth } },
+      });
+    const { data: { user }, error } = await client.auth.getUser(auth.slice(7));
+    if (error || !user) return fail("Tu sesión caducó. Vuelve a iniciar sesión.", 401);
+
+    const admin = await client.rpc("studio_is_admin");
+    if (admin.error || admin.data !== true) return fail("Acceso exclusivo para administración.",403);
+    return {client,user,auth};
+  } catch { return fail("No se pudo verificar el acceso.",503); }
+}
+
+export async function GET(request:Request) {
+  const access=await falAccess(request);
+  if (access instanceof Response) return access;
+  return Response.json({configured:!!process.env.FAL_KEY?.trim()}, {
+    headers:{"Cache-Control":"private, no-store",Vary:"Authorization"},
   });
 }
 
@@ -64,20 +85,12 @@ function buildInput(model: FalModel, text: string, refs: string[], location?: st
 }
 
 export async function POST(request: Request) {
+  const access=await falAccess(request);
+  if (access instanceof Response) return access;
+  const {client,user,auth}=access;
   const key = process.env.FAL_KEY?.trim();
   if (!key) return fail("Falta configurar FAL_KEY en Vercel. Puedes usar OpenAI.", 503);
-  const auth = request.headers.get("authorization");
-  if (!auth?.startsWith("Bearer ")) return fail("Inicia sesión para generar imágenes.", 401);
-
   try {
-    const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: { headers: { Authorization: auth } },
-      });
-    const { data: { user }, error } = await client.auth.getUser(auth.slice(7));
-    if (error || !user) return fail("Tu sesión caducó. Vuelve a iniciar sesión.", 401);
-
     const body = await request.json().catch(() => null);
     const { model, paths, identityId, environmentId } = body ?? {};
     const prompt = isFalModel(model) ? buildText(body.spec, model) : "";

@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       typeof identityId !== "string" || !/^[a-f0-9-]{36}$/i.test(identityId) || spec?.kind !== "scene")
     return new Response(null, {status: 400});
 
-  if (isGrok(engine) && (await client.rpc("studio_is_admin")).data !== true)
+  if (engine !== "openai" && (await client.rpc("studio_is_admin")).data !== true)
     return new Response(null,{status:403});
   const prompt = buildText(spec, engine);
   if (!prompt) return new Response(null, {status: 400});

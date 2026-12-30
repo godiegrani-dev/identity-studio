@@ -36,3 +36,8 @@ export function comparisonPhotos(profile:{visualSheet?:Record<string,string>; im
   return [...new Set([...priority.map(id=>sheet[id]), ...profile.images ?? [], ...Object.values(sheet)]
     .filter(Boolean))].slice(0,paired ? 2 : 4);
 }
+
+// Keep reviewed shots and progress when a beta account resumes a legacy batch.
+export function sheetForRole<T extends {engine:ImageModel; quality?:string}>(batch:T, isAdmin:boolean) {
+  return isAdmin ? batch : {...batch,engine:"openai" as const,quality:undefined};
+}

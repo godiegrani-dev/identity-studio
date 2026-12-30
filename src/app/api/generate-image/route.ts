@@ -34,6 +34,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Inicia sesión para generar imágenes." }, { status: 401 });
     const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+        global: { headers: { Authorization: auth } },
         auth: { persistSession: false, autoRefreshToken: false },
       });
     const { data: { user }, error } = await client.auth.getUser(auth.slice(7));
@@ -47,7 +48,8 @@ export async function POST(request: Request) {
     if (body?.action === "render-library") return generateLibraryPreview(body.item, {auth, userId:user.id});
     sheet = body?.spec?.kind === "sheet";
     const preview = process.env.VERCEL_ENV === "preview" || process.env.NODE_ENV === "development";
-    const quality = resolveQuality(preview, body?.quality, body?.spec?.kind, user.app_metadata?.premium_until);
+    const allowOverride = preview && (await client.rpc("studio_is_admin")).data === true;
+    const quality = resolveQuality(allowOverride, body?.quality, body?.spec?.kind, user.app_metadata?.premium_until);
     const prompt = buildText(body?.spec, "openai");
     if (!prompt) return NextResponse.json({error: "Revisa los datos de la imagen."}, {status: 400});
 

@@ -41,3 +41,13 @@ test("pair wardrobe guidance keeps the interaction and separate outfits",()=>{
   assert.match(text,/assigned person/);
   assert.doesNotMatch(grokFashionDirection({name:"Vestido"}),/Swimwear/);
 });
+
+import {sheetForRole} from "../src/lib/imageModels.ts";
+
+test("beta resumes saved batches on OpenAI without losing progress or inheriting overrides",()=>{
+  for(const engine of ["openai","kling","banana","seedream"]){
+    const batch={engine,quality:"high",drafts:{front:"stored.jpg"},revision:"v",rejected:["side"]};
+    assert.deepEqual(sheetForRole(batch,false),{...batch,engine:"openai",quality:undefined});
+    assert.equal(sheetForRole(batch,true),batch);
+  }
+});

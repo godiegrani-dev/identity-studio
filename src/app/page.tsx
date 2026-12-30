@@ -144,7 +144,8 @@ function useSceneGuide(guidePath: string) {
 
 export default function Home() {
   const router = useRouter();
-  const engines = useImageEngines();
+  const [isAdmin, setIsAdmin] = useState(false);
+  const engines = useImageEngines(isAdmin);
   const sceneBusy = useRef(false);
   const sceneTakes = useRef(new Map<string, number>());
   const [autoStart, setAutoStart] = useState("");
@@ -153,7 +154,6 @@ export default function Home() {
   const creating = useRef(false);
   const sheetBusy = useRef<number | null>(null);
   const [userId, setUserId] = useState("");
-  const [canViewCosts, setCanViewCosts] = useState(false);
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [wardrobes, setWardrobes] = useState<LibraryItem[]>([]);  
   const [wardrobeName, setWardrobeName] = useState("");
@@ -754,10 +754,10 @@ async function approveSheetImage() {
 
     const partner = paired ? identities.find(item => item.id === partnerId) : undefined;
     if (paired && (!supportsPair || !partner || partner.id === identity.id)) {
-      setImageError("Selecciona dos identidades distintas y un motor compatible.");
+      setImageError("Selecciona dos identidades distintas.");
       return;
     }
-    const comparing = isGrok(engines.scene) || (canViewCosts && engines.scene==="openai" && compareGrok);
+    const comparing = isGrok(engines.scene) || (isAdmin && engines.scene==="openai" && compareGrok);
     const paths = comparing ? comparisonPhotos(identity.profile_json, !!partner) : partner ? pairReferences(identity, engines.scene) : sceneReferencePaths(identity, sheetViews);
     const secondPaths = !partner ? [] : comparing ? comparisonPhotos(partner.profile_json,true) : pairReferences(partner, engines.scene);
     if (partner && !secondPaths.length) {
@@ -842,7 +842,7 @@ async function approveSheetImage() {
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(sceneError(data.error || "No se pudo generar la imagen.", response.status, engines.ready === true));
+          throw new Error(sceneError(data.error || "No se pudo generar la imagen.", response.status, isAdmin && engines.ready === true));
         }
         image = data.image;
       }
@@ -970,8 +970,8 @@ try {
       }
 
       setUserId(data.user.id);
-      void supabase.rpc("studio_is_admin").then(({data:allowed}) => {
-        if (active) setCanViewCosts(allowed === true);
+      await supabase.rpc("studio_is_admin").then(({data:allowed}) => {
+        if (active) setIsAdmin(allowed === true);
       });
 
       const { data: rows, error: loadError } = await supabase
@@ -1911,7 +1911,7 @@ const downloadIdentitySheet = async () => {
                 })}
               </nav>
               <InstallGuide />
-              {canViewCosts && <p><a href="/admin" style={{color:"inherit"}}>Panel de costos →</a></p>}
+              {isAdmin && <p><a href="/admin" style={{color:"inherit"}}>Panel de costos →</a></p>}
             </section>
           )}
           {message && <p className="studio-message" role="status">{message}</p>}
@@ -2162,12 +2162,12 @@ const downloadIdentitySheet = async () => {
 
       <section hidden={section !== "escenas"} className="scene-combiner">
         <h2>Combinador de escenas</h2>
-        <EnginePicker<SceneModel> experiment={canViewCosts ? {compare:compareGrok,setCompare:setCompareGrok} : undefined} paired={paired} value={engines.scene} quality={engines.sceneQuality} onQuality={engines.setSceneQuality} ready={engines.ready} busy={isGeneratingImage}
+        {isAdmin ? <EnginePicker<SceneModel> experiment={isAdmin ? {compare:compareGrok,setCompare:setCompareGrok} : undefined} paired={paired} value={engines.scene} quality={engines.sceneQuality} onQuality={engines.setSceneQuality} ready={engines.ready} busy={isGeneratingImage}
           change={model => {
             engines.setScene(model);
             setImageError("");
-          }} />
-       
+          }} /> : <p className="description">Al generar, se enviarán la descripción y las referencias a OpenAI y se usará saldo.</p>}
+
         {engines.scene === "kling" && (
           <div className="scene-field">
             <label htmlFor="kling-resolution">Resolución de Kling</label>
@@ -2586,7 +2586,7 @@ const downloadIdentitySheet = async () => {
           </p>
 
 {selectedIdentity.profile_json?.sheetBatch && !selectedIdentity.profile_json.sheetBatch.paused ? (
-  <SheetReview key={selectedIdentity.id + (selectedIdentity.profile_json.sheetBatch.replacement ? "-body" : "-all")} identity={selectedIdentity} userId={userId}
+  <SheetReview isAdmin={isAdmin} key={selectedIdentity.id + (selectedIdentity.profile_json.sheetBatch.replacement ? "-body" : "-all")} identity={selectedIdentity} userId={userId}
     autoStart={autoStart === selectedIdentity.id} busyChanged={setBatchRunning}
     saved={next => {
       setAutoStart("");
@@ -2820,8 +2820,9 @@ const downloadIdentitySheet = async () => {
 <details className="studio-subsection">
   <summary style={{cursor:"pointer", paddingBlock:12}}>Generar una toma manualmente</summary>
   {selectedIdentity.profile_json.sheetBatch?.replacement && <p>Termina o cancela el ajuste corporal antes de cambiar tomas individuales.</p>}
-  <EnginePicker value={engines.sheet} quality={engines.sheetQuality} onQuality={engines.setSheetQuality} ready={engines.ready} busy={sheetGenerating || !!sheetImage}
-    change={model => { engines.setSheet(model); setSheetError(""); }} />
+  {isAdmin && <EnginePicker value={engines.sheet} quality={engines.sheetQuality} onQuality={engines.setSheetQuality} ready={engines.ready} busy={sheetGenerating || !!sheetImage}
+    change={model => { engines.setSheet(model); setSheetError(""); }} />}
+  {!isAdmin && <p className="description">Se usarán tus referencias y saldo para generar la toma con OpenAI.</p>}
   <label htmlFor="sheet-view">Toma que deseas generar</label>
   <select
     id="sheet-view"
@@ -3113,7 +3114,7 @@ const downloadIdentitySheet = async () => {
             </div>
 
             <BodyPicker value={newBody} onChange={setNewBody} disabled={saving} />
-            <EnginePicker value={engines.sheet} quality={engines.sheetQuality} onQuality={engines.setSheetQuality} ready={engines.ready} busy={saving} change={engines.setSheet} />
+            {isAdmin && <EnginePicker value={engines.sheet} quality={engines.sheetQuality} onQuality={engines.setSheetQuality} ready={engines.ready} busy={saving} change={engines.setSheet} />}
             <p className="description">Se usará saldo para el análisis con OpenAI y 8 tomas con {imageModels[engines.sheet]}.
               Al terminar cada revisión, las descartadas se regenerarán automáticamente con costo adicional.</p>
             <button type="button" onClick={createIdentity} disabled={saving || engines.ready === null}>
