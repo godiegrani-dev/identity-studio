@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const {month,source,balance} = body ?? {};
   if (!Number.isInteger(month) || month < 0 || month > 24 ||
       ((source !== undefined || balance !== undefined) &&
-        (!["fal","openai"].includes(source) || !Number.isFinite(balance) || balance < 0 || balance > 1000000)))
+        (!["fal","openai","xai"].includes(source) || !Number.isFinite(balance) || balance < 0 || balance > 1000000)))
     return reply(null,400);
   try {
     // Forward the user's token. The database checks the allowlist before any read or write.

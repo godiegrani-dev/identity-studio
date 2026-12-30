@@ -6,12 +6,13 @@ import {sceneCosts,totals,type Report,type Provider} from "@/lib/costReport";
 import "./costs.css";
 
 const usd = (n:number) => n.toLocaleString("es-MX", {style:"currency", currency:"USD", maximumFractionDigits:4});
-const providers = {openai:"OpenAI",fal:"fal.ai"};
+const providers = {openai:"OpenAI",fal:"fal.ai",xai:"Grok · xAI"};
 const names: Record<string,string> = {
+  "grok-imagine-image":"Grok Imagine","grok-imagine-image-2.0":"Grok Imagine 2.0",
   "fal-ai/kling-image/o1":"Kling", "fal-ai/nano-banana-2/edit":"Nano Banana 2",
   "fal-ai/bytedance/seedream/v5/lite/edit":"Seedream","gpt-image-2.5-sunburst":"OpenAI",
 };
-const quality:Record<string,string> = {low:"Baja",medium:"Media",high:"Alta"};
+const quality:Record<string,string> = {"1K medium":"1K media",low:"Baja",medium:"Media",high:"Alta"};
 const operations:Record<string,string> = {scene:"Escenas",sheet:"Láminas",analysis:"Análisis",
   preview:"Vistas previas",preview_text:"Edición de texto",preview_edit:"Edición de imagen"};
 const low = 1;
@@ -80,19 +81,19 @@ export default function Costs() {
       {!!total.pending && <p role="alert">Hay {total.pending} operaciones sin costo confirmado. El total solo incluye los importes conocidos.</p>}
       <h2>Saldos actuales</h2>
       <section className="cost-grid">
-      {(["openai","fal"] as const).map(p=>{
+      {(["openai","fal","xai"] as const).map(p=>{
         const fund=report.funds[p];
         const scenes=sceneCosts(rows,p,fund?.pending ? undefined : fund?.balance);
         const sum=totals(rows.filter(r=>r.provider===p));
         return <article key={p}>
           <div className="cost-line"><h3>{providers[p]}</h3>
-            <a target="_blank" rel="noreferrer" href={p==="fal"?"https://fal.ai/dashboard/billing":"https://platform.openai.com/settings/organization/billing/overview"}>Ver cuenta ↗</a>
+            <a target="_blank" rel="noreferrer" href={p==="xai"?"https://console.x.ai":p==="fal"?"https://fal.ai/dashboard/billing":"https://platform.openai.com/settings/organization/billing/overview"}>Ver cuenta ↗</a>
           </div>
           <strong className="cost-amount">{fund ? usd(fund.balance) : "Sin saldo registrado"}</strong>
           {fund && fund.balance<=low && <p role="alert">Saldo bajo · Queda $1 USD o menos</p>}
           <p>{fund ? (fund.live?"Consultado en fal.ai":"Estimado desde tu registro del")+" "+
             new Date(fund.at).toLocaleString("es-MX",{timeZone:"America/Mexico_City",dateStyle:"short",timeStyle:"short"})
-            :p==="fal"?"Sin lectura automática. Puedes registrar el saldo de tu cuenta.":"Registra el saldo de la API de OpenAI para ver la proyección."}</p>
+            :p==="fal"?"Sin lectura automática. Puedes registrar el saldo de tu cuenta.":"Registra el saldo de la API para ver la proyección."}</p>
           {!!fund?.pending && <p role="alert">Hay costos pendientes desde el último saldo. Proyección en pausa.</p>}
           {!fund?.live && <details key={fund?.at??"empty"}><summary>{fund?"Corregir saldo":"Registrar saldo"}</summary>
             <form onSubmit={e=>{e.preventDefault();void load(month,p,Number(new FormData(e.currentTarget).get("amount")));}}>

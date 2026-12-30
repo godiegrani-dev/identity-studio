@@ -17,11 +17,11 @@ import LibraryGrid, { prepareCover, uploadCover, removeLibraryItem, type Library
 import { supabase } from "@/lib/supabase";
 
 import { EnginePicker, generateWithFal, openAIHeaders, useImageEngines } from "./ImageEngine";
-import { imageModels, isFalModel } from "@/lib/imageModels";
+import { sceneModels as imageModels, isFalModel, isGrok, comparisonPhotos, type SceneModel } from "@/lib/imageModels";
 
 function engineFromPath(path: string) {
   const prefix = path.split("/").pop()?.split("_")[0];
-  return isFalModel(prefix) ? imageModels[prefix] : "OpenAI";
+  return isFalModel(prefix) || isGrok(prefix) ? imageModels[prefix] : "OpenAI";
 }
 
 type ReferenceImage = {
@@ -56,7 +56,7 @@ function sceneReferencePaths(identity: Identity, views: { id: string }[]) {
   return [...originals.slice(0, 12 - approved.size), ...approved].slice(0, 12);
 }
 
-function pairReferences(identity: Identity, engine: "kling" | "openai" | "banana" | "seedream") {
+function pairReferences(identity: Identity, engine: SceneModel) {
   if (engine === "kling") return klingPortraits(identity.profile_json);
   const approved = identity.profile_json.visualSheet ?? {};
   const originals = identity.profile_json.images ?? [];
@@ -185,7 +185,8 @@ export default function Home() {
   const [partnerWardrobe, setPartnerWardrobe] = useState("");
   const [firstSide, setFirstSide] = useState<"left" | "right">("left");
   const [interaction, setInteraction] = useState(interactions[0]);
-  const supportsPair = engines.scene === "openai" || engines.scene === "kling";
+  const [compareGrok,setCompareGrok] = useState(false);
+  const supportsPair = isGrok(engines.scene) || engines.scene === "openai" || engines.scene === "kling";
   const [selectedIdentityId, setSelectedIdentityId] = useState("");
   const [section, setSection] = useState<Section>("inicio");
   const [galleryId, setGalleryId] = useState("");
@@ -753,11 +754,12 @@ async function approveSheetImage() {
 
     const partner = paired ? identities.find(item => item.id === partnerId) : undefined;
     if (paired && (!supportsPair || !partner || partner.id === identity.id)) {
-      setImageError("Selecciona dos identidades distintas con OpenAI o Kling.");
+      setImageError("Selecciona dos identidades distintas y un motor compatible.");
       return;
     }
-    const paths = partner ? pairReferences(identity, engines.scene) : sceneReferencePaths(identity, sheetViews);
-    const secondPaths = partner ? pairReferences(partner, engines.scene) : [];
+    const comparing = isGrok(engines.scene) || (canViewCosts && engines.scene==="openai" && compareGrok);
+    const paths = comparing ? comparisonPhotos(identity.profile_json, !!partner) : partner ? pairReferences(identity, engines.scene) : sceneReferencePaths(identity, sheetViews);
+    const secondPaths = !partner ? [] : comparing ? comparisonPhotos(partner.profile_json,true) : pairReferences(partner, engines.scene);
     if (partner && !secondPaths.length) {
       setImageError("La segunda identidad no tiene referencias guardadas.");
       return;
@@ -769,7 +771,7 @@ async function approveSheetImage() {
 
     // Keep a consistent take for the generation and its saved history.
     const key = [identity.id, partner?.id].filter(Boolean).sort().join("/");
-    const take = sceneTakes.current.get(key) ?? Math.floor(Math.random() * 6);
+    const take = comparing ? 0 : sceneTakes.current.get(key) ?? Math.floor(Math.random() * 6);
     const spec = {
       kind: "scene" as const,
       take,
@@ -797,7 +799,16 @@ async function approveSheetImage() {
     
     try {
       let image: string;
-      if (engines.scene !== "openai") {
+      if (isGrok(engines.scene)) {
+        const response = await fetch("/api/grok-image", {
+          method:"POST", headers:await openAIHeaders(),
+          body:JSON.stringify({model:engines.scene, spec, identityId:identity.id, paths, secondPaths}),
+        });
+        const result = await response.json().catch(()=>null);
+        if (!response.ok || !result?.image)
+          throw new Error(sceneError(result?.error || "No se confirmó la imagen. Comprueba el consumo de Grok antes de repetir.",response.status,true));
+        image = result.image;
+      } else if (isFalModel(engines.scene)) {
         const front = identity.profile_json.visualSheet?.["face-front"];
         const ordered = [...paths];
         if (!partner && front && engines.scene === "kling" && ordered.includes(front)) {
@@ -835,7 +846,7 @@ async function approveSheetImage() {
         }
         image = data.image;
       }
-      sceneTakes.current.set(key, take + 1);
+      if (!comparing) sceneTakes.current.set(key, take + 1);
       setGeneratedImage(image);
 setSavingGeneration(true);
 
@@ -2151,7 +2162,7 @@ const downloadIdentitySheet = async () => {
 
       <section hidden={section !== "escenas"} className="scene-combiner">
         <h2>Combinador de escenas</h2>
-        <EnginePicker paired={paired} value={engines.scene} quality={engines.sceneQuality} onQuality={engines.setSceneQuality} ready={engines.ready} busy={isGeneratingImage}
+        <EnginePicker<SceneModel> experiment={canViewCosts ? {compare:compareGrok,setCompare:setCompareGrok} : undefined} paired={paired} value={engines.scene} quality={engines.sceneQuality} onQuality={engines.setSceneQuality} ready={engines.ready} busy={isGeneratingImage}
           change={model => {
             engines.setScene(model);
             setImageError("");

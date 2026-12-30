@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { isFalModel } from "@/lib/imageModels";
+import { isFalModel, isGrok } from "@/lib/imageModels";
 import { buildText } from "../generationText";
 
 export async function POST(request: Request) {
@@ -14,12 +14,14 @@ export async function POST(request: Request) {
   if (!user) return new Response(null, {status: 401});
   const { engine, path, identityId, spec } = await request.json().catch(() => null) ?? {};
   const prefix = user.id + "/generations/" + engine + "_";
-  if ((engine !== "openai" && !isFalModel(engine)) || typeof path !== "string" ||
+  if ((engine !== "openai" && !isFalModel(engine) && !isGrok(engine)) || typeof path !== "string" ||
       !path.startsWith(prefix) || !/^[a-f0-9-]{36}\.(jpg|webp|png)$/i.test(path.slice(prefix.length)) ||
       typeof identityId !== "string" || !/^[a-f0-9-]{36}$/i.test(identityId) || spec?.kind !== "scene")
     return new Response(null, {status: 400});
 
-  const prompt = buildText(spec, engine);
+  if (isGrok(engine) && (await client.rpc("studio_is_admin")).data !== true)
+    return new Response(null,{status:403});
+  const prompt = buildText(spec, isGrok(engine) ? "openai" : engine);
   if (!prompt) return new Response(null, {status: 400});
   const ids = spec.pair ? [identityId, spec.pair.secondId] : [identityId];
   if (spec.pair) {

@@ -22,3 +22,17 @@ export function referenceLimit(model: ImageModel, hasEnvironment: boolean) {
   if (model === "seedream") return hasEnvironment ? 9 : 10;
   return 12;
 }
+
+export const sceneModels = {...imageModels, grok:"Grok Imagine", grok2:"Grok Imagine 2.0"} as const;
+export type SceneModel = keyof typeof sceneModels;
+export function isGrok(value: unknown): value is "grok" | "grok2" {
+  return value === "grok" || value === "grok2";
+}
+
+export function comparisonPhotos(profile:{visualSheet?:Record<string,string>; images?:string[]}, paired:boolean) {
+  const sheet = profile.visualSheet ?? {};
+  const priority = paired ? ["face-front","body-front"] :
+    ["face-front","face-left-three-quarter","body-front","body-side"];
+  return [...new Set([...priority.map(id=>sheet[id]), ...profile.images ?? [], ...Object.values(sheet)]
+    .filter(Boolean))].slice(0,paired ? 2 : 4);
+}

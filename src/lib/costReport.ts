@@ -1,4 +1,4 @@
-export type Provider = "openai" | "fal";
+export type Provider = "openai" | "fal" | "xai";
 export type Row = {
   day:string; provider:Provider; model:string; operation:string; quality:string|null;
   people:number; calls:number; unverified:number; images:number; failed:number;

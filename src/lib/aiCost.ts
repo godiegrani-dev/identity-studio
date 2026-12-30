@@ -15,9 +15,13 @@ function count(n: unknown): n is number {
   return typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 }
 
-export function estimateUSD(model: string, usage?: Usage | null, images = 0, quality = "") {
+export function estimateUSD(model: string, usage?: Usage | null, images = 0, quality = "", references = 0) {
   // fal rates apply only to the resolutions actually requested by Identity Studio.
   if (images === 1) {
+    if (count(references) && references >= 1 && references <= 5) {
+      if (model === "grok-imagine-image" && quality === "1K") return (20 + 2 * references) / 1000;
+      if (model === "grok-imagine-image-2.0" && quality === "1K medium") return (6 + references) / 100;
+    }
     if (model === "fal-ai/kling-image/o1" && ["1K","2K"].includes(quality)) return 0.028;
     if (model === "fal-ai/nano-banana-2/edit" && quality === "1K") return 0.08;
     if (model === "fal-ai/bytedance/seedream/v5/lite/edit" && quality === "1600x2400") return 0.035;

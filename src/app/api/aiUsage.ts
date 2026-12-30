@@ -33,7 +33,7 @@ export async function recordUsage(actor: Actor, event: Event, result?: ProviderR
   const usage = result?.usage;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   const row = {
-    provider: event.model.startsWith("fal-ai/") ? "fal" : "openai",
+    provider: event.model.startsWith("fal-ai/") ? "fal" : event.model.startsWith("grok-imagine-") ? "xai" : "openai",
     model: event.model, operation: event.operation, category: event.category,
     quality: event.quality, people: event.people ?? 0, reference_count: event.references,
     images: event.images, group_id: event.groupId,
@@ -44,7 +44,7 @@ export async function recordUsage(actor: Actor, event: Event, result?: ProviderR
     image_output_tokens: usage?.output_tokens_details?.image_tokens,
     cached_tokens: usage?.input_tokens_details?.cached_tokens,
     outcome: event.outcome ?? (event.images || ["analysis","preview_text"].includes(event.operation) ? "ok" : "failed"),
-    estimated_usd: event.free ? 0 : estimateUSD(event.model, usage, event.images, event.quality),
+    estimated_usd: event.free ? 0 : estimateUSD(event.model, usage, event.images, event.quality, event.references),
     price_version: priceVersion,
   };
   try {

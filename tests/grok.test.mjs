@@ -1,0 +1,25 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {comparisonPhotos,isGrok,isFalModel} from "../src/lib/imageModels.ts";
+import {estimateUSD} from "../src/lib/aiCost.ts";
+
+const profile={images:["original","front"],visualSheet:{"body-back":"back","face-front":"front","body-side":"side","face-left-three-quarter":"angle","body-front":"body"}};
+test("Grok stays separate from fal engines",()=>{
+  for(const value of ["grok","grok2"]) {
+    assert.equal(isGrok(value),true);
+    assert.equal(isFalModel(value),false);
+  }
+  assert.equal(isGrok("openai"),false);
+});
+test("comparison reserves a location and prioritizes face and body",()=>{
+  assert.deepEqual(comparisonPhotos(profile,false),["front","angle","body","side"]);
+  assert.deepEqual(comparisonPhotos(profile,true),["front","body"]);
+  assert.deepEqual(comparisonPhotos({images:["one","one","two"]},true),["one","two"]);
+  assert.deepEqual(comparisonPhotos({},false),[]);
+});
+test("Grok estimates include only submitted references and keep unknown charges pending",()=>{
+  assert.equal(estimateUSD("grok-imagine-image",null,1,"1K",4),0.028);
+  assert.equal(estimateUSD("grok-imagine-image-2.0",null,1,"1K medium",5),0.11);
+  assert.equal(estimateUSD("grok-imagine-image-2.0",null,0,"1K medium",5),null);
+  assert.equal(estimateUSD("grok-imagine-image",null,1,"1K",6),null);
+});
