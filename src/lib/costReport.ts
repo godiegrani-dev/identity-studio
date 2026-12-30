@@ -5,6 +5,9 @@ export type Row = {
   uncertain:number; pending:number; cost:number;
 };
 export type Report = {
+  grok?:Array<{id:string;at:string;model:string;refs:number;people:number;
+    category:string|null;outcome:string|null;status:number|null;ms:number|null;
+    cost:number|null;ticks:number|null}>|null;
   today:string; start:string; rows:Row[];
   funds:Partial<Record<Provider,{at:string; balance:number; pending:number; live?:boolean}>>;
 };

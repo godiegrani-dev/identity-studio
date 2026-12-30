@@ -4,6 +4,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {supabase} from "@/lib/supabase";
 import {sceneCosts,totals,type Report,type Provider} from "@/lib/costReport";
 import "./costs.css";
+import {reasons,type Reason} from "@/lib/grokDiagnostics";
 
 const usd = (n:number) => n.toLocaleString("es-MX", {style:"currency", currency:"USD", maximumFractionDigits:4});
 const providers = {openai:"OpenAI",fal:"fal.ai",xai:"Grok · xAI"};
@@ -111,6 +112,29 @@ export default function Costs() {
         </article>;
       })}
       </section>
+      <article>
+        <details>
+          <summary>Diagnóstico de Grok · {report.grok?.length ?? "—"} intentos</summary>
+          {!report.grok ? <p role="alert">No se pudo consultar el diagnóstico.</p> :
+          !report.grok.length ? <p>No hay intentos en el mes seleccionado.</p> : <>
+            <p>Últimos 50 intentos de tu cuenta en el mes seleccionado · Hora de CDMX. Un cargo pendiente puede ser cero o tener costo. Confírmalo en xAI.</p>
+            {report.grok.map(row=>{
+              const reason=row.category && Object.hasOwn(reasons,row.category) ? reasons[row.category as Reason] :
+                row.outcome==="ok" ? reasons.ok : row.outcome==="failed" ? "Fallo sin causa registrada" : "Resultado desconocido";
+              const charge=row.ticks!=null ? usd(row.ticks/1e10)+" reportado por xAI" :
+                row.cost!=null ? usd(row.cost)+" estimado" : "Cargo pendiente";
+              return <div key={row.id} className="cost-rule">
+                <div className="cost-line">
+                  <b>{names[row.model]??row.model}</b>
+                  <time dateTime={row.at}>{new Date(row.at).toLocaleString("es-MX",{timeZone:"America/Mexico_City",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false})}</time>
+                </div>
+                <div className="cost-line"><strong>{reason}</strong><span>{charge}</span></div>
+                <p>{row.status!=null ? "HTTP "+row.status : row.ms==null ? "Sin código registrado" : "Sin respuesta HTTP"} · {row.ms==null?"Sin tiempo registrado":(row.ms/1000).toFixed(2)+" s"} · {row.refs} ref. · {row.people===2?"Dos personas":"Una persona"}</p>
+              </div>;
+            })}
+          </>}
+        </details>
+      </article>
       <p>Cada proyección supone que usas todo el saldo en esa modalidad, al costo promedio del mes elegido. Los saldos manuales no reflejan gastos externos.</p>
       <div className="cost-grid">
         <article><h2>Consumo diario</h2>

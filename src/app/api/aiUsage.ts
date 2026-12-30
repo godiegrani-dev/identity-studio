@@ -19,6 +19,9 @@ export type Event = {
   model: string;
   operation: "scene" | "sheet" | "analysis" | "preview" | "preview_edit" | "preview_text";
   category?: string;
+  providerStatus?: number;
+  elapsedMs?: number;
+  costTicks?: number;
   quality?: string;
   people?: number;
   references: number;
@@ -44,7 +47,8 @@ export async function recordUsage(actor: Actor, event: Event, result?: ProviderR
     image_output_tokens: usage?.output_tokens_details?.image_tokens,
     cached_tokens: usage?.input_tokens_details?.cached_tokens,
     outcome: event.outcome ?? (event.images || ["analysis","preview_text"].includes(event.operation) ? "ok" : "failed"),
-    estimated_usd: event.free ? 0 : estimateUSD(event.model, usage, event.images, event.quality, event.references),
+    provider_status:event.providerStatus, elapsed_ms:event.elapsedMs, cost_ticks:event.costTicks,
+    estimated_usd: event.costTicks!==undefined ? event.costTicks/1e10 : event.free ? 0 : estimateUSD(event.model, usage, event.images, event.quality, event.references),
     price_version: priceVersion,
   };
   try {

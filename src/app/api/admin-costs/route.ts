@@ -38,7 +38,9 @@ export async function POST(request: Request) {
       month_back:month, source:source ?? null, balance:balance ?? null,
     });
     if (error || !data) return reply(null, status===401 || error?.code==="42501" ? 403 : 503);
-    const live = await falBalance();
+    const [live,diagnostics] = await Promise.all([falBalance(),
+      client.rpc("studio_grok_attempts",{month_back:month})]);
+    data.grok=diagnostics.error ? null : diagnostics.data;
     if (live !== null) data.funds.fal = {at:new Date().toISOString(), balance:live, live:true, pending:0};
     return reply(data);
   } catch { return reply(null,503); }
