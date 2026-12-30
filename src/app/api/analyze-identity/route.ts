@@ -176,7 +176,7 @@ export async function POST(request: Request) {
     const result = await openai.responses.create({
       model: "gpt-4.1-mini",
       instructions:
-        "Analiza las fotografías como referencias visuales de una misma persona adulta. Devuelve una ficha en español basada solo en rasgos visibles. Describe con precisión y neutralidad. No inventes detalles que no se distingan. Si hay diferencias de iluminación, ángulo o peinado, prioriza los rasgos consistentes. No afirmes que puedes verificar una identidad biométrica.",
+        "Analiza las fotografías como referencias visuales de una misma persona adulta. Devuelve una ficha en español basada solo en rasgos visibles. Describe con precisión y neutralidad. No inventes detalles que no se distingan. Si hay diferencias de iluminación, ángulo o peinado, prioriza los rasgos consistentes. En todos los campos, incluido identityLock, conserva únicamente rasgos estables. Excluye sonrisas, gestos, expresión, dirección de la mirada, apertura momentánea de ojos y labios e inclinación de cabeza, aunque se repitan. No afirmes que puedes verificar una identidad biométrica.",
       input: [
         {
           role: "user",

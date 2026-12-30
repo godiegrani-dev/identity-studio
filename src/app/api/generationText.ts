@@ -1,3 +1,4 @@
+import { expressionDirection, pairExpression } from "@/lib/expression";
 import { editorialDirection } from "@/lib/editorial";
 import { portraitOrder, sharedInteraction } from "@/lib/pairScene";
 import "server-only";
@@ -13,6 +14,7 @@ type Person = {
 };
 type Scene = Person & {
   kind: "scene";
+  take?: number;
   pair?: {
     firstId: string;
     secondId: string;
@@ -83,7 +85,8 @@ export function buildText(spec: GenerationSpec, engine: ImageModel) {
     return prompt;
 }
 
-function sceneText({name, visualDna, wardrobe, pose, environment, hasLocation}: Scene, engine: ImageModel) {
+function sceneText({name, visualDna, wardrobe, pose, environment, hasLocation, take}: Scene, engine: ImageModel) {
+  const expression = expressionDirection(pose, take);
   const limit = promptLimit(engine);
   const editorial = editorialDirection(wardrobe);
   const locationDirection = !environment ? "" :
@@ -92,13 +95,11 @@ function sceneText({name, visualDna, wardrobe, pose, environment, hasLocation}: 
       : "Use the selected location. Ignore backgrounds in identity and pose references. ";
 
   function compactPrompt() {
-    const intro = locationDirection + (editorial ? editorial + " Keep the selected pose natural and non-sexual. " : "") + "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.";
+    const intro = expression + "\n" + locationDirection + (editorial ? editorial + " Keep the selected pose natural and non-sexual. " : "") + "One photorealistic fashion editorial, full body including both shoes. Preserve the same adult subject, natural face, hair, skin texture and body proportions. Realistic anatomy, hands and balance.";
     const details = [visualDna?.identityLock, visualDna?.face, visualDna?.hairEyes,
       visualDna?.physique, visualDna?.distinctiveFeatures].filter(Boolean).join(" ");
     const parts = [
-      pose && (engine === "kling"
-        ? `Required pose (posture, action and expression only): ${pose.description?.trim() || pose.name}`
-        : `Required pose: ${pose.name}. ${pose.description || ""}`),
+      pose && `Required pose: ${pose.name}. ${pose.description?.trim() || ""}`,
       wardrobe && `Wardrobe: ${wardrobe.name}. ${wardrobe.description || ""}`,
       environment && `Location: ${environment.name}. ${environment.description || ""}`,
       details && `Identity: ${details}`,
@@ -165,6 +166,7 @@ visualDna?.identityLock
     "Preserve the described garments, colors, materials, construction, layering, footwear, and visible accessories. Clothing must conform naturally to the subject's anatomy.",
     "",
     "3. POSE, EXPRESSION AND ACTION",
+    expression,
     pose
       ? `Reproduce the saved pose "${pose.name}". ${pose.description || "Use the saved pose as the reference."}`
       : "Use a natural, physically plausible editorial pose and appropriate expression.",
@@ -232,7 +234,8 @@ function pairText(scene: Scene, engine: ImageModel) {
     person(scene, 1, pair.firstSide, refs.first),
     person(pair.second, 2, pair.firstSide === "left" ? "right" : "left", refs.second),
     "Shared pose for both people, keeping assigned sides: " + sharedInteraction(pair.interaction),
-    "Shared setting: " + (clip(scene.environment && [scene.environment.name,scene.environment.description].join(". "), kling ? 225 : 1200) || "coherent editorial scene"),
+    pairExpression(sharedInteraction(pair.interaction), scene.take),
+    "Shared setting: " + (clip(scene.environment && [scene.environment.name,scene.environment.description].join(". "), kling ? 180 : 1200) || "coherent editorial scene"),
     guide,
   ].filter(Boolean).join("\n");
 }

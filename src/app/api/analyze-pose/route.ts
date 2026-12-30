@@ -77,7 +77,7 @@ export async function POST(request: Request) {
                 "expresión facial visible y acción. Indica qué lado del cuerpo se ve " +
                 "cuando pueda distinguirse. No inventes posiciones ocultas. " +
                 "Usa un nombre y una descripción independientes de la identidad. " +
-                "Empieza por la postura principal y los puntos de apoyo. Distingue " +
+                "Empieza por la postura principal, los apoyos y, cuando se vean, la expresión y la mirada. Describe el gesto visible de ojos, cejas y boca sin inferir emociones. Si no se distingue, omítelo sin asumir un gesto neutro. Distingue " +
                 "qué pierna cruza sobre la otra y qué mano realiza cada acción si se ve. " +
                 "Omite rasgos faciales, cabello, piel, edad, complexión, proporciones, " +
                 "vestuario y fondo. Menciona solo objetos necesarios para la acción.",

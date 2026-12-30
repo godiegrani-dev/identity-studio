@@ -143,6 +143,7 @@ export default function Home() {
   const router = useRouter();
   const engines = useImageEngines();
   const sceneBusy = useRef(false);
+  const sceneTakes = useRef(new Map<string, number>());
   const [autoStart, setAutoStart] = useState("");
   const [batchRunning, setBatchRunning] = useState(false);
   const creating = useRef(false);
@@ -730,8 +731,12 @@ async function approveSheetImage() {
       return;
     }
 
+    // Keep a consistent take for the generation and its saved history.
+    const key = [identity.id, partner?.id].filter(Boolean).sort().join("/");
+    const take = sceneTakes.current.get(key) ?? Math.floor(Math.random() * 6);
     const spec = {
       kind: "scene" as const,
+      take,
       name: identity.name,
       visualDna: identity.profile_json?.visualDna,
       wardrobe: wardrobes.find(item => item.id === selectedWardrobeId),
@@ -793,6 +798,7 @@ async function approveSheetImage() {
         }
         image = data.image;
       }
+      sceneTakes.current.set(key, take + 1);
       setGeneratedImage(image);
 setSavingGeneration(true);
 
