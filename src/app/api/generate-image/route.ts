@@ -1,3 +1,4 @@
+import { sheetLimit } from "@/lib/sheetRate";
 import { imageModel } from "@/lib/aiCost";
 import { recordUsage, providerCall } from "../aiUsage";
 import { generateLibraryPreview } from "../generateLibraryPreview";
@@ -228,6 +229,11 @@ if (
       console.warn("OpenAI", { status: error.status, requestId: error.requestID });
       if (sheet && problem.status === 422) {
         return NextResponse.json({category:"content",error:"El filtro de contenido detuvo esta toma de la ficha. Revisa las fotos de referencia."}, {status:422});
+      }
+      if (sheet && error.status === 429) {
+        const limit = sheetLimit(error);
+        console.warn("sheet limit", {category:limit.category,requestId:error.requestID});
+        return NextResponse.json(limit,{status:limit.category==="billing" ? 402 : 429});
       }
       return NextResponse.json({ error: problem.error, requestId: error.requestID }, { status: problem.status });
     }

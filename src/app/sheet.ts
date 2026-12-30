@@ -1,3 +1,4 @@
+import { SheetWait } from "@/lib/sheetRate";
 import type { BodySettings } from "@/lib/bodySettings";
 import { SheetBlocked } from "@/lib/sheetRecovery";
 import type { OpenAIQuality } from "@/lib/openaiQuality";
@@ -26,6 +27,8 @@ export type Profile = {
     revision: string;
     references?: string[];
     blockedStep?: string;
+    cooldown?: {until:number; suggested:boolean};
+    paced?: boolean;
   };
   visualSheet?: Record<string, string>;
 };
@@ -124,6 +127,8 @@ export async function renderView(identity: Identity, view: typeof sheetViews[num
 
     if (!response.ok) {
       if (data.category === "content") throw new SheetBlocked(view.label);
+      if (response.status === 429 && data.category === "rate" && Number.isSafeInteger(data.seconds) && data.seconds>0)
+        throw new SheetWait(data.seconds, data.suggested === true);
       throw new Error(data.error || "No se pudo generar la toma.");
     }
 

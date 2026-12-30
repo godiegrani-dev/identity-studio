@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import BodyPicker from "./BodyPicker";
 import {readBody} from "@/lib/bodySettings";
 import { supabase } from "@/lib/supabase";
+import { SheetWait,remainingSeconds } from "@/lib/sheetRate";
 import { SheetBlocked, canContinue, selectedRefs } from "@/lib/sheetRecovery";
 import { imageModels } from "@/lib/imageModels";
 import { extractDna, renderView, sheetViews, type Identity, type Profile } from "./sheet";
@@ -29,6 +30,19 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
   const originals = profile.images ?? [];
   const currentRefs = selectedRefs(originals,batch.references);
   const [choice,setChoice] = useState(currentRefs);
+  const [cooldown,setCooldown] = useState(batch.cooldown);
+  const until = cooldown?.until ?? 0;
+  const [seconds,setSeconds] = useState(()=>remainingSeconds(until));
+  useEffect(()=>{
+    setSeconds(remainingSeconds(until));
+    if (!remainingSeconds(until)) return;
+    const timer = window.setInterval(()=>{
+      const left = remainingSeconds(until);
+      setSeconds(left);
+      if (!left) window.clearInterval(timer);
+    },500);
+    return ()=>window.clearInterval(timer);
+  },[until]);
   const [blocked,setBlocked] = useState(batch.blockedStep);
   const [adjust,setAdjust] = useState(!!batch.blockedStep);
   const [file,setFile] = useState<File>();
@@ -96,7 +110,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
 
   async function run(action?: { id: string; accept: boolean } | "manual") {
     if (busy.current || !supabase || !version.current.sheetBatch) return;
-    if (!action && !canRun) return;
+    if (!action && (!canRun || remainingSeconds(until)>0)) return;
     busy.current = true;
     pause.current = false;
     busyChanged(true);
@@ -153,7 +167,8 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         refs = [path];
       }
       await commit({ ...current, images, sheetBatch: { ...round, body, drafts, rejected: [],
-        references:refs, blockedStep:undefined } });
+        references:refs, blockedStep:undefined, cooldown:undefined } });
+      setCooldown(undefined);
       setChoice(refs);
       setFile(undefined);
       setBlocked(undefined);
@@ -164,10 +179,20 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         const visualDna = await extractDna(autoStart && !round.references && !file && !adjust ? images : refs);
         await commit({ ...version.current, visualDna });
       }
+      let nextStart = 0;
       for (const v of sheetViews) {
         current = version.current;
         if (pause.current) break;
         if (current.visualSheet?.[v.id] || current.sheetBatch!.drafts[v.id]) continue;
+        // Slow down only batches that actually hit an OpenAI rate limit.
+        if (round.paced && round.engine === "openai") {
+          while (!pause.current && remainingSeconds(nextStart)>0) {
+            setStatus("Pausa entre tomas · "+remainingSeconds(nextStart)+" s");
+            await new Promise(resolve=>window.setTimeout(resolve,500));
+          }
+          if (pause.current) break;
+          nextStart = Date.now()+31000;
+        }
         setStatus("Generando " + v.label.replace(/^\d+\. /, "").toLowerCase() + "…");
         const image = await renderView({ ...identity, profile_json: {...current, images:refs} }, v, round.engine, round.quality);
         const blob = await (await fetch(image)).blob();
@@ -180,6 +205,15 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         await commit({ ...current, sheetBatch: { ...b, drafts: { ...b.drafts, [v.id]: path } } });
       }
     } catch (e) {
+      if (e instanceof SheetWait && version.current.sheetBatch) {
+        const latest = version.current;
+        const wait = {until:Date.now()+e.delay,suggested:e.suggested};
+        setCooldown(wait);
+        try {
+          await commit({...latest,sheetBatch:{...latest.sheetBatch!,cooldown:wait,paced:true}});
+        } catch {setError("No se pudo guardar el tiempo de espera. Recarga la ficha antes de continuar.");}
+        return;
+      }
       if (e instanceof SheetBlocked && version.current.sheetBatch) {
         const step = e.step === "Toma de la ficha"
           ? sheetViews.find(v=>!version.current.visualSheet?.[v.id] && !version.current.sheetBatch?.drafts[v.id])?.label ?? e.step : e.step;
@@ -204,6 +238,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
     if (start.current) { start.current = false; void run(); }
   }, []);
 
+  useEffect(()=>{pause.current=false; return ()=>{pause.current=true;};},[]);
   const ready = !remaining.length;
   const rejectedCount = batch.rejected.length;
   const needsRetry = ready && count + rejectedCount === sheetViews.length;
@@ -212,7 +247,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
   const notice = error && <p className="studio-message" role="alert">{error}</p>;
   return <div className="sheet-review">
     <h3>Ficha visual · {imageModels[batch.engine]}</h3>
-    <p role="status">{status || (ready ? `${count} aprobadas · ${rejectedCount} descartadas · ${8-count-rejectedCount} por revisar` : blocked ? "Ficha en pausa" : "Proceso pendiente")}</p>
+    <p role="status">{status || (ready ? `${count} aprobadas · ${rejectedCount} descartadas · ${8-count-rejectedCount} por revisar` : blocked || seconds ? "Ficha en pausa" : "Proceso pendiente")}</p>
     {!open && notice}
     {!ready || needsRetry ? <>
       <progress max={8} value={8-remaining.length-rejectedCount} />
@@ -221,6 +256,11 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         <p>Mantén abierta la app. Puedes pausar después del paso actual.</p>
         <button type="button" onClick={() => { pause.current = true; setStatus("Pausando al terminar este paso…"); }}>Pausar</button>
       </> : <>
+        {cooldown && <p className="studio-message">
+          {seconds ? "OpenAI limitó temporalmente las solicitudes. "+(cooldown.suggested?"Espera sugerida":"Espera indicada")+" · "+seconds+" s."
+            : "Terminó la espera. Pulsa Continuar cuando quieras."}
+          {" "}Siguiente toma · {remaining[0]?.label}. Solo se generarán las pendientes.
+        </p>}
         {!hasBody && <BodyPicker value={body} onChange={setBody} disabled={busyLabel} />}
         {blocked && <p role="alert" className="studio-message">El filtro de contenido detuvo «{blocked}». Cambia las referencias antes de continuar. Las tomas guardadas se conservan.</p>}
         <button type="button" className="text-button" aria-expanded={adjust}
@@ -240,7 +280,7 @@ export default function SheetReview({ identity, userId, autoStart, saved, busyCh
         </div>}
         {file && <button type="button" className="text-button" onClick={()=>{setFile(undefined);setAdjust(false);}}>Quitar foto nueva · {file.name}</button>}
         <p>{profile.visualDna?"Análisis guardado. No se repetirá.":"El análisis usará saldo."}</p>
-        <button type="button" disabled={!canRun} onClick={() => run()}>Continuar · {remaining.length+rejectedCount} tomas con saldo</button>
+        <button type="button" disabled={!canRun || seconds>0} onClick={() => run()}>Continuar · {remaining.length+rejectedCount} tomas con saldo</button>
       </>}
     </> : <>
       <p>Abre cada toma para revisarla. Al terminar, se regenerarán solo las descartadas con cargo a tu saldo.</p>
