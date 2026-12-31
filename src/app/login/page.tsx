@@ -1,17 +1,27 @@
 
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { studioPath } from "@/lib/openaiQuality";
 import { supabase } from "@/lib/supabase";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "signup">("signup");
+  const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const passwordInput = useRef<HTMLInputElement>(null);
+
+  function showLogin(notice: string) {
+    setMode("login");
+    setPassword("");
+    setMessage(notice);
+    requestAnimationFrame(() => passwordInput.current?.focus());
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -31,15 +41,23 @@ export default function LoginPage() {
           password,
         });
 
-        if (error) throw error;
+        if (error) {
+          if (error.code === "user_already_exists" || error.code === "email_exists" ||
+              /^(user already registered|email already exists)[.!]?$/i.test(error.message.trim())) {
+            showLogin("Este correo ya está registrado. Inicia sesión con tu contraseña o usa «¿Olvidaste tu contraseña?».");
+            return;
+          }
+          throw error;
+        }
 
         if (data.session) {
-          router.push("/");
+          router.push(studioPath("/",window.location.search));
           router.refresh();
         } else {
-          setMessage(
-            "Registro recibido. Revisa tu correo para confirmar la cuenta si se solicita."
-          );
+          // Supabase may conceal whether the address is already registered.
+          showLogin(data.user?.identities?.length === 0
+            ? "Es posible que este correo ya esté registrado. Inicia sesión o recupera tu contraseña. Si es tu primera vez, revisa tu correo de confirmación."
+            : "Revisa tu correo para confirmar la cuenta. Si ya estás registrado, inicia sesión con tu contraseña.");
         }
       } else {
         const { error } = await supabase.auth.signInWithPassword({
@@ -49,7 +67,7 @@ export default function LoginPage() {
 
         if (error) throw error;
 
-        router.push("/");
+        router.push(studioPath("/",window.location.search));
         router.refresh();
       }
     } catch (error) {
@@ -67,7 +85,7 @@ export default function LoginPage() {
   return (
     <main className="studio">
       <header className="topbar">
-        <div className="brand-mark">?</div>
+        <div className="brand-mark" aria-hidden="true">IS</div>
         <div>
           <h1>IDENTITY STUDIO</h1>
           <p>Tu espacio creativo privado</p>
@@ -88,10 +106,14 @@ export default function LoginPage() {
         <article className="panel">
           <h3>{mode === "signup" ? "Crear cuenta" : "Iniciar sesión"}</h3>
 
+          <div role="status" aria-live="polite">
+            {message && <p className="studio-message">{message}</p>}
+          </div>
           <form onSubmit={handleSubmit}>
             <label htmlFor="email">Correo electrónico</label>
             <input
               id="email"
+              readOnly={loading}
               type="email"
               autoComplete="email"
               required
@@ -103,6 +125,8 @@ export default function LoginPage() {
             <label htmlFor="password">Contraseña</label>
             <input
               id="password"
+              ref={passwordInput}
+              readOnly={loading}
               type="password"
               autoComplete={
                 mode === "signup" ? "new-password" : "current-password"
@@ -133,12 +157,6 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {message && (
-            <p className="description" role="status">
-              {message}
-            </p>
-          )}
-
           <p className="description">
             {mode === "signup"
               ? "¿Ya tienes cuenta?"
@@ -146,7 +164,9 @@ export default function LoginPage() {
             <button
               type="button"
               className="text-button"
+              disabled={loading}
               onClick={() => {
+                setPassword("");
                 setMode(mode === "signup" ? "login" : "signup");
                 setMessage("");
               }}
@@ -159,3 +179,4 @@ export default function LoginPage() {
     </main>
   );
 }
+

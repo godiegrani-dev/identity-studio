@@ -1,0 +1,33 @@
+.costs {margin:auto;max-width:1040px;padding:20px clamp(16px,4vw,40px) 60px;font-variant-numeric:tabular-nums}
+.costs header,.cost-title,.cost-line,.costs form,.cost-title div {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.costs header {padding-bottom:16px;border-bottom:1px solid var(--border);font-size:14px;letter-spacing:.05em}
+.costs a,.costs summary {color:#74502d;cursor:pointer;font-weight:600}
+.costs button,.costs input {padding:10px 14px;border:1px solid #d8cebe;border-radius:10px;background:#fffefa;color:inherit;cursor:pointer}
+.costs button:disabled{opacity:.45;cursor:default}
+.costs button:hover:enabled{background:#f1e7d9}
+.costs header button,.costs form button {background:#29271f;color:white}
+.costs header button:hover:enabled,.costs form button:hover:enabled{background:#56462d}
+.costs form {align-items:end;margin:16px 0}
+.costs input{display:block;width:100%;max-width:180px;margin-top:6px}
+.costs h1,.costs h2,.costs h3 {font:500 26px "Playfair Display",Georgia,serif;margin:0}
+.costs h1{font-size:clamp(29px,4vw,40px)}
+.costs h2{margin:28px 0 15px}
+.costs article h2{margin:0;font-size:23px}
+.cost-title{margin-top:30px}
+.cost-title strong{text-transform:capitalize}
+.costs p{font-size:14px;color:#665e51;line-height:1.55;margin:9px 0 16px}
+.costs [role=alert]{color:#903b21;background:#fff0e2;padding:9px 12px;border-radius:8px}
+.cost-grid,.cost-stats {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.cost-stats {grid-template-columns:repeat(4,minmax(0,1fr));background:#28261f;color:#f5ebd9;padding:22px;border-radius:18px;font-size:14px}
+.cost-stats strong,.cost-amount{display:block;font-size:clamp(20px,2.4vw,28px);margin-top:8px}
+.costs article {border-radius:18px;border:1px solid var(--border);background:var(--panel);padding:22px}
+.cost-line {font-size:15px}
+.cost-rule {border-top:1px solid var(--border);padding-top:13px;margin-top:14px}
+.cost-rule p{margin-bottom:0}
+.costs summary{font-size:15px}
+@media(max-width:760px){
+  .cost-grid {grid-template-columns:1fr}
+  .cost-stats {grid-template-columns:repeat(2,minmax(0,1fr));padding:16px;gap:18px 10px}
+  .costs article{padding:17px}
+  .costs header span{display:none}
+}

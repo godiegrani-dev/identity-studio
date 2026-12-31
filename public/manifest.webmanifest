@@ -1,0 +1,17 @@
+{
+  "name": "Identity Studio",
+  "short_name": "Identity Studio",
+  "description": "Tu estudio privado de identidades y escenas.",
+  "lang": "es-MX",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f1eb",
+  "theme_color": "#f4f1eb",
+  "icons": [
+    {"src": "/is-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/is-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/is-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

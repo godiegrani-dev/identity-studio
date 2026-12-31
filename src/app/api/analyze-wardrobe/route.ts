@@ -1,3 +1,6 @@
+import { analysisActor, recordUsage, providerCall } from "../aiUsage";
+import { analysisModel } from "@/lib/aiCost";
+import { openAIProblem } from "@/lib/editorial";
 
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
@@ -6,6 +9,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const openai = new OpenAI({
+  maxRetries: 0,
   apiKey: process.env.OPENAI_API_KEY,
 });
 
@@ -28,6 +32,8 @@ export async function POST(request: Request) {
       );
     }
 
+    const actor = await analysisActor(request);
+    if (!actor) return NextResponse.json({error:"Inicia sesión para analizar imágenes."}, {status:401});
     const body = await request.json();
     const imageDataUrl: unknown = body.image;
 
@@ -50,8 +56,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await openai.responses.create({
-      model: "gpt-4.1-mini",
+    const event = { model: analysisModel, operation: "analysis", category: "wardrobe",
+      references: 1 } as const;
+    const result = await providerCall(actor, event, () => openai.responses.create({
+      model: analysisModel,
       instructions:
         "Eres un analista de vestuario para producción fotográfica editorial. " +
         "Describe únicamente lo que sea visible. No inventes marcas, composición " +
@@ -59,7 +67,22 @@ export async function POST(request: Request) {
         "material aparente y material confirmado. Ignora la identidad de la persona " +
         "y céntrate en prendas, silueta, corte, longitud, colores, patrones, " +
         "texturas aparentes, cierres visibles, capas, calzado y accesorios. " +
-        "Si algo no se distingue, indícalo con cautela. Responde en español.",
+        "Si algo no se distingue, indícalo con cautela. Responde en español. " +
+        "Identifica primero el tipo de prendas a partir de su diseño. Si hay " +
+        "lencería, un bikini u otra prenda de baño, redacta tanto el nombre " +
+        "como la descripción en tono neutro de catálogo de moda. Conserva la " +
+        "categoría real y el diseño visible. Si no puedes distinguir entre " +
+        "lencería y traje de baño, describe las piezas sin atribuirles un uso. " +
+        "Resume las piezas, colores principales y corte en la primera frase. " +
+        "Usa el nombre habitual de la prenda en el título cuando sea identificable. " +
+        "Distingue la tela base de los adornos y detalla los " +
+        "tirantes, las costuras, los ribetes, el encaje, los estampados y los " +
+        "cierres que se vean. Describe la cobertura y la transparencia como " +
+        "propiedades de la prenda, solo cuando sean evidentes. No inventes " +
+        "forro, opacidad ni piezas adicionales. Omite referencias a la anatomía, " +
+        "la piel expuesta, la actitud o el atractivo de la persona. Evita " +
+        "adjetivos sugerentes. No agregues instrucciones de escena ni comentarios " +
+        "sobre este análisis.",
       input: [
         {
           role: "user",
@@ -70,9 +93,8 @@ export async function POST(request: Request) {
                 "Analiza el vestuario de esta imagen. Devuelve un nombre breve " +
                 "para el conjunto y una descripción reutilizable para prompts de " +
                 "fotografía. Incluye prendas principales, corte y silueta, colores, " +
-                "texturas aparentes, calzado y accesorios visibles. No describas " +
-                "el rostro, la identidad, la pose ni el entorno, salvo cuando " +
-                "un detalle sea necesario para describir cómo se lleva una prenda.",
+                "texturas aparentes, calzado y accesorios visibles. Limita la " +
+                "descripción al vestuario. Omite el rostro, la identidad, la pose y el entorno.",
             },
             {
               type: "input_image",
@@ -90,8 +112,13 @@ export async function POST(request: Request) {
           schema: wardrobeSchema,
         },
       },
-    });
+    }));
+    await recordUsage(actor, {...event, images:0, outcome:result.output_text ? "ok" : "failed"}, result);
 
+    if (result.incomplete_details?.reason === "content_filter" ||
+        result.output.some(item => item.type === "message" && item.content.some(part => part.type === "refusal"))) {
+      return NextResponse.json({ error: "La IA rechazó el análisis. Prueba otra referencia o escribe la descripción manualmente." }, { status: 422 });
+    }
     if (!result.output_text) {
       return NextResponse.json(
         { error: "El análisis no devolvió una descripción." },
@@ -103,13 +130,10 @@ export async function POST(request: Request) {
       wardrobe: JSON.parse(result.output_text),
     });
   } catch (error: unknown) {
-    console.error("Error analizando vestuario:", error);
-
     if (error instanceof OpenAI.APIError) {
-      return NextResponse.json(
-        { error: "La IA no pudo completar el análisis." },
-        { status: 502 }
-      );
+      const problem = openAIProblem(error.code, error.status, true);
+      console.warn("OpenAI", { status: error.status, requestId: error.requestID });
+      return NextResponse.json({ error: problem.error, requestId: error.requestID }, { status: problem.status });
     }
 
     return NextResponse.json(
@@ -118,3 +142,4 @@ export async function POST(request: Request) {
     );
   }
 }
+
